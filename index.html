@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>商品製造管理系統</title>
+  <title>商品製造管理系統（雲端版）</title>
   <style>
     :root {
       --primary: #2563eb;
@@ -25,19 +25,42 @@
       padding: 20px;
       line-height: 1.5;
     }
-    .role-bar {
+    .login-card {
+      max-width: 440px;
+      margin: 48px auto;
+      background: var(--card-bg);
+      padding: 28px;
+      border-radius: 14px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+      border: 1px solid var(--border);
+    }
+    .login-card h1 {
+      margin: 0 0 8px 0;
+      font-size: 1.35rem;
+    }
+    .login-card p {
+      margin: 0 0 20px 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .login-field {
+      display: flex;
+      flex-direction: column;
+      margin-bottom: 14px;
+    }
+    .user-bar {
       background: #0f172a;
       color: #f8fafc;
       padding: 14px 20px;
       border-radius: 12px;
-      margin-bottom: 22px;
+      margin-bottom: 14px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
       gap: 12px;
     }
-    .role-left {
+    .user-left {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
@@ -51,26 +74,78 @@
       font-size: 0.82rem;
       font-weight: 700;
     }
-    .role-desc {
-      font-size: 0.85rem;
-      color: #cbd5e1;
-      margin: 0;
-    }
-    .role-controls {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .role-bar select {
-      background: #1e293b;
-      color: #fff;
-      border: 1px solid #475569;
-      padding: 7px 12px;
-      border-radius: 8px;
-      font-size: 0.9rem;
+    .sync-badge {
+      background: #065f46;
+      color: #ecfdf5;
+      border: 1px solid #10b981;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
       font-weight: 600;
     }
+    .sync-badge.unsynced {
+      background: #78350f;
+      color: #fef3c7;
+      border-color: #f59e0b;
+    }
+    .cloud-toolbar {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 18px;
+      margin-bottom: 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+    .cloud-url-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1 1 320px;
+    }
+    .cloud-url-wrap input {
+      flex: 1;
+      min-width: 200px;
+      padding: 7px 10px;
+      font-size: 0.85rem;
+    }
+    .btn-action {
+      background: #f1f5f9;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-action:hover { background: #e2e8f0; }
+    .btn-upload {
+      background: #059669;
+      color: #fff;
+      border: none;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-upload:hover { background: #047857; }
+    .btn-logout {
+      background: #334155;
+      color: #fff;
+      border: 1px solid #475569;
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-logout:hover { background: #475569; }
     .card {
       background: var(--card-bg);
       padding: 22px 24px;
@@ -323,7 +398,7 @@
       cursor: pointer;
     }
     button.btn-primary:hover { background: var(--primary-hover); }
-    button:disabled { background: #94a3b8; cursor: not-allowed; }
+    button:disabled { background: #94a3b8; cursor: not-allowed; opacity: 0.75; }
     .table-wrap {
       overflow-x: auto;
       border: 1px solid var(--border);
@@ -356,6 +431,7 @@
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
+      align-items: center;
     }
     .status-note {
       font-size: 0.85rem;
@@ -380,246 +456,313 @@
 </head>
 <body>
 
-  <!-- 使用權限切換列 -->
-  <div class="role-bar" id="roleBar">
-    <div class="role-left">
-      <strong>🔐 使用權限模式：</strong>
-      <span class="role-badge" id="roleBadge">全部權限組</span>
-      <p class="role-desc" id="roleDesc">可編輯進貨、新增廠商、包裝領用與刪除紀錄</p>
-    </div>
-    <div class="role-controls">
-      <label for="roleSelect" style="color:#e2e8f0; margin:0;">切換權限組：</label>
-      <select id="roleSelect" onchange="handleRoleChange()">
-        <option value="admin">全部權限組（進貨＋廠商＋包裝領用＋刪除）</option>
-        <option value="purchase_vendor">進貨與廠商組（僅能編輯進貨與廠商資料）</option>
-        <option value="packing_only">包裝領用組（僅能編輯包裝領用）</option>
-      </select>
-    </div>
+  <!-- 雲端登入畫面 -->
+  <div class="login-card" id="loginCard">
+    <h1>🔐 商品製造管理系統登入</h1>
+    <p>請輸入由管理員設定的帳號與 PIN 碼，系統將依你的權限開放功能。</p>
+    <form id="loginForm">
+      <div class="login-field">
+        <label for="loginGasUrl">雲端 Apps Script 網址（/exec）</label>
+        <input type="url" id="loginGasUrl" placeholder="https://script.google.com/macros/s/.../exec">
+      </div>
+      <div class="login-field">
+        <label for="loginUser">帳號 / 名稱</label>
+        <input type="text" id="loginUser" required placeholder="例如：admin">
+      </div>
+      <div class="login-field">
+        <label for="loginPin">PIN 碼</label>
+        <input type="password" id="loginPin" required placeholder="請輸入 PIN 碼">
+      </div>
+      <button type="submit" class="btn-primary" id="loginBtn" style="width:100%;">登入系統</button>
+    </form>
   </div>
 
-  <!-- 進貨區上方：即時庫存（左右 2 區） -->
-  <section class="card" id="section-live-stock">
-    <div class="card-header">
-      <div class="header-left">
-        <h2>📊 即時庫存</h2>
-        <p class="status-note">依廠商顯示目前尚有剩餘數量的板號（編號）及數量（不同供應商板號可相同）</p>
-      </div>
-    </div>
-    <div class="stock-two-col" id="liveStockTwoCol"></div>
-  </section>
-
-  <!-- 進貨區（預設摺疊，按鈕打開） -->
-  <section class="card" id="section-purchase">
-    <div class="card-header collapsed-header" id="purchaseHeader">
-      <div class="header-left">
-        <h2>📥 進貨區</h2>
-        <span class="lock-tag" id="purchaseLockTag" style="display:none;">無編輯權限</span>
-        <p class="status-note">記錄原料或商品進貨明細，儲存後自動寫入下方「記錄進出貨」（同日同供應商編號不可重複）</p>
-      </div>
-      <button type="button" class="btn-toggle" id="togglePurchaseBtn" onclick="toggleSection('purchaseBody', 'togglePurchaseBtn', 'purchaseHeader')">展開進貨區</button>
-    </div>
-
-    <div class="collapse-body" id="purchaseBody">
-      <form id="purchaseForm">
-        <div class="grid">
-          <div class="form-group">
-            <label for="pDate">進貨日期 *</label>
-            <input type="date" id="pDate" required>
-          </div>
-
-          <div class="form-group">
-            <label for="pSupplier">供應商 *</label>
-            <select id="pSupplier" required></select>
-          </div>
-
-          <div class="form-group">
-            <label for="pProduct">商品名稱 *</label>
-            <select id="pProduct" required></select>
-          </div>
-
-          <div class="form-group">
-            <label for="pSpec">規格 *</label>
-            <select id="pSpec" required></select>
-          </div>
-
-          <div class="form-group">
-            <label for="pCode">編號（板號） *</label>
-            <input type="text" id="pCode" placeholder="例如：1" required>
-          </div>
-
-          <div class="form-group">
-            <label for="pQty">數量 *</label>
-            <input type="number" id="pQty" min="1" placeholder="請輸入數量" required>
-          </div>
-        </div>
-
-        <div class="action-bar">
-          <button type="submit" class="btn-primary" id="pSubmitBtn">儲存進貨紀錄</button>
-        </div>
-      </form>
-    </div>
-  </section>
-
-  <!-- 新增廠商與品項資料（預設摺疊，按鈕打開） -->
-  <section class="card" id="section-vendor-master">
-    <div class="card-header collapsed-header" id="masterHeader">
-      <div class="header-left">
-        <h2>🏭 新增廠商與品項資料</h2>
-        <span class="lock-tag" id="masterLockTag" style="display:none;">無編輯權限</span>
-        <p class="status-note">儲存後會自動更新「進貨區」與「包裝領用區」下拉選單</p>
-      </div>
-      <button type="button" class="btn-toggle" id="toggleMasterBtn" onclick="toggleSection('masterBody', 'toggleMasterBtn', 'masterHeader')">展開新增廠商</button>
-    </div>
-
-    <div class="collapse-body" id="masterBody">
-      <form id="masterForm">
-        <div class="grid">
-          <div class="form-group">
-            <label for="mSupplier">廠商 / 供應商名稱</label>
-            <input type="text" id="mSupplier" placeholder="例如：龍凱 LONG">
-          </div>
-
-          <div class="form-group">
-            <label for="mProduct">商品名稱</label>
-            <input type="text" id="mProduct" placeholder="例如：日本山藥">
-          </div>
-
-          <div class="form-group">
-            <label for="mSpec">規格</label>
-            <input type="text" id="mSpec" placeholder="例如：L">
-          </div>
-        </div>
-
-        <div class="action-bar">
-          <button type="submit" class="btn-primary" id="mSubmitBtn">儲存廠商資料</button>
-        </div>
-      </form>
-
-      <div class="master-grid">
-        <div class="master-box">
-          <h3>已儲存廠商 / 供應商</h3>
-          <ul class="master-list" id="listSupplier"></ul>
-        </div>
-        <div class="master-box">
-          <h3>已儲存商品名稱</h3>
-          <ul class="master-list" id="listProduct"></ul>
-        </div>
-        <div class="master-box">
-          <h3>已儲存規格</h3>
-          <ul class="master-list" id="listSpec"></ul>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 包裝領用區 -->
-  <section class="card" id="section-packing">
-    <div class="card-header">
-      <div class="header-left">
-        <h2>📦 包裝領用區</h2>
-        <span class="lock-tag" id="packingLockTag" style="display:none;">無編輯權限</span>
-      </div>
-      <p class="status-note">同一天同一廠商同一編號可多次領用，自動計算剩餘件數；全部用完時「記錄進出貨」對應進貨會標紅字並註明出貨完畢</p>
-    </div>
-    <form id="packingForm">
-      <div class="grid">
-        <div class="form-group">
-          <label for="pkgDate">包裝日期 *</label>
-          <input type="date" id="pkgDate" required onchange="refreshRemainingPreview()">
-        </div>
-
-        <div class="form-group">
-          <label for="pkgVendor">廠商 *</label>
-          <select id="pkgVendor" required onchange="refreshRemainingPreview()"></select>
-        </div>
-
-        <div class="form-group">
-          <label for="pkgProduct">商品名稱 *</label>
-          <select id="pkgProduct" required onchange="refreshRemainingPreview()"></select>
-        </div>
-
-        <div class="form-group">
-          <label for="pkgSpec">規格 *</label>
-          <select id="pkgSpec" required onchange="refreshRemainingPreview()"></select>
-        </div>
-
-        <div class="form-group">
-          <label for="pkgCode">編號（板號） *</label>
-          <input type="text" id="pkgCode" placeholder="例如：1" required oninput="refreshRemainingPreview()">
-        </div>
-
-        <div class="form-group">
-          <label for="pkgRemainQty">剩餘件數</label>
-          <input type="number" id="pkgRemainQty" value="" placeholder="-" readonly>
-          <span class="hint-sub" id="pkgRemainHint">請選擇廠商、輸入日期與編號查詢結餘</span>
-        </div>
-
-        <div class="form-group">
-          <label for="pkgUseQty">使用數量 *</label>
-          <input type="number" id="pkgUseQty" min="1" placeholder="請輸入使用數量" required oninput="refreshRemainingPreview()">
-        </div>
-
-        <div class="form-group">
-          <label for="pkgFinishedQty">成品 *</label>
-          <input type="number" id="pkgFinishedQty" min="0" placeholder="請輸入成品數量" required>
-        </div>
-      </div>
-
-      <div class="action-bar">
-        <button type="submit" class="btn-primary" id="pkgSubmitBtn">儲存包裝領用</button>
-      </div>
-    </form>
-  </section>
-
-  <!-- 記錄進出貨 -->
-  <section class="card" id="section-io">
-    <div class="card-header">
-      <div class="header-left">
-        <h2>📋 記錄進出貨</h2>
-        <p class="status-note">有使用數量時自動計算：不良品 = 使用數量 × 規格係數（L=15, 2L=12） - 成品</p>
+  <!-- 登入後主畫面 -->
+  <div id="appContainer" style="display:none;">
+    <div class="user-bar" id="userBar">
+      <div class="user-left">
+        <span>登入者：<strong id="currentUsername">-</strong></span>
+        <span class="role-badge" id="currentRoleBadge">-</span>
+        <span class="sync-badge" id="syncStatusBadge">尚未同步</span>
+        <p class="status-note" style="color:#cbd5e1;" id="currentRoleDesc">-</p>
       </div>
       <div class="filter-group">
-        <select id="ioTypeFilter" onchange="renderIoTable()">
-          <option value="all">全部紀錄（進貨 / 包裝領用）</option>
-          <option value="進貨">僅看：進貨</option>
-          <option value="包裝領用">僅看：包裝領用</option>
-        </select>
-        <input type="text" id="ioSearch" placeholder="搜尋廠商、商品、規格或編號..." onkeyup="renderIoTable()" style="width: 240px;">
+        <button type="button" class="btn-logout" onclick="logoutUser()">登出</button>
       </div>
     </div>
 
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>日期</th>
-            <th>廠商</th>
-            <th>商品名稱</th>
-            <th>規格</th>
-            <th>編號</th>
-            <th>進貨數量</th>
-            <th>使用數量</th>
-            <th>成品</th>
-            <th>不良品</th>
-            <th>狀態 / 備註</th>
-            <th id="thAction">操作</th>
-          </tr>
-        </thead>
-        <tbody id="ioTableBody">
-          <tr><td colspan="11" class="empty-row">尚無紀錄，請先於上方「進貨區」或「包裝領用區」儲存資料</td></tr>
-        </tbody>
-      </table>
+    <!-- 雲端同步與 JSON 備份工具列 -->
+    <div class="cloud-toolbar">
+      <div class="cloud-url-wrap">
+        <label for="toolbarGasUrl" style="margin:0; white-space:nowrap;">☁️ 雲端網址：</label>
+        <input type="url" id="toolbarGasUrl" placeholder="貼上 Google Apps Script /exec 網址" onchange="saveGasUrlFromToolbar()">
+      </div>
+      <div class="filter-group">
+        <button type="button" class="btn-upload" id="uploadCloudBtn" onclick="uploadFullToCloud()">☁️ 上傳雲端</button>
+        <button type="button" class="btn-action" id="syncBtn" onclick="reloadCloudData()">⬇️ 下載資料</button>
+        <button type="button" class="btn-action" onclick="exportBackupJson()">匯出備份 JSON</button>
+        <button type="button" class="btn-action" onclick="triggerImportJson()">匯入 JSON</button>
+        <input type="file" id="importJsonInput" accept="application/json,.json" style="display:none;" onchange="handleImportJson(event)">
+      </div>
     </div>
-  </section>
+
+    <!-- 進貨區上方：即時庫存（左右 2 區） -->
+    <section class="card" id="section-live-stock">
+      <div class="card-header">
+        <div class="header-left">
+          <h2>📊 即時庫存</h2>
+          <p class="status-note">依廠商顯示目前尚有剩餘數量的板號（編號）及數量（不同供應商板號可相同）</p>
+        </div>
+      </div>
+      <div class="stock-two-col" id="liveStockTwoCol"></div>
+    </section>
+
+    <!-- 進貨區（預設摺疊，按鈕打開） -->
+    <section class="card" id="section-purchase">
+      <div class="card-header collapsed-header" id="purchaseHeader">
+        <div class="header-left">
+          <h2>📥 進貨區</h2>
+          <span class="lock-tag" id="purchaseLockTag" style="display:none;">無編輯權限</span>
+          <p class="status-note">記錄原料或商品進貨明細，儲存後自動寫入下方「記錄進出貨」（同供應商編號不可重複）</p>
+        </div>
+        <button type="button" class="btn-toggle" id="togglePurchaseBtn" onclick="toggleSection('purchaseBody', 'togglePurchaseBtn', 'purchaseHeader')">展開進貨區</button>
+      </div>
+
+      <div class="collapse-body" id="purchaseBody">
+        <form id="purchaseForm">
+          <div class="grid">
+            <div class="form-group">
+              <label for="pDate">進貨日期 *</label>
+              <input type="date" id="pDate" required>
+            </div>
+
+            <div class="form-group">
+              <label for="pSupplier">供應商 *</label>
+              <select id="pSupplier" required></select>
+            </div>
+
+            <div class="form-group">
+              <label for="pProduct">商品名稱 *</label>
+              <select id="pProduct" required></select>
+            </div>
+
+            <div class="form-group">
+              <label for="pSpec">規格 *</label>
+              <select id="pSpec" required></select>
+            </div>
+
+            <div class="form-group">
+              <label for="pCode">編號（板號） *</label>
+              <input type="text" id="pCode" placeholder="例如：1" required>
+            </div>
+
+            <div class="form-group">
+              <label for="pQty">數量 *</label>
+              <input type="number" id="pQty" min="1" placeholder="請輸入數量" required>
+            </div>
+          </div>
+
+          <div class="action-bar">
+            <button type="submit" class="btn-primary" id="pSubmitBtn">儲存進貨紀錄</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 新增廠商與品項資料（預設摺疊，按鈕打開） -->
+    <section class="card" id="section-vendor-master">
+      <div class="card-header collapsed-header" id="masterHeader">
+        <div class="header-left">
+          <h2>🏭 新增廠商與品項資料</h2>
+          <span class="lock-tag" id="masterLockTag" style="display:none;">無編輯權限</span>
+          <p class="status-note">儲存後會自動更新「進貨區」與「包裝領用區」下拉選單</p>
+        </div>
+        <button type="button" class="btn-toggle" id="toggleMasterBtn" onclick="toggleSection('masterBody', 'toggleMasterBtn', 'masterHeader')">展開新增廠商</button>
+      </div>
+
+      <div class="collapse-body" id="masterBody">
+        <form id="masterForm">
+          <div class="grid">
+            <div class="form-group">
+              <label for="mSupplier">廠商 / 供應商名稱</label>
+              <input type="text" id="mSupplier" placeholder="例如：龍凱 LONG">
+            </div>
+
+            <div class="form-group">
+              <label for="mProduct">商品名稱</label>
+              <input type="text" id="mProduct" placeholder="例如：日本山藥">
+            </div>
+
+            <div class="form-group">
+              <label for="mSpec">規格</label>
+              <input type="text" id="mSpec" placeholder="例如：L">
+            </div>
+          </div>
+
+          <div class="action-bar">
+            <button type="submit" class="btn-primary" id="mSubmitBtn">儲存廠商資料</button>
+          </div>
+        </form>
+
+        <div class="master-grid">
+          <div class="master-box">
+            <h3>已儲存廠商 / 供應商</h3>
+            <ul class="master-list" id="listSupplier"></ul>
+          </div>
+          <div class="master-box">
+            <h3>已儲存商品名稱</h3>
+            <ul class="master-list" id="listProduct"></ul>
+          </div>
+          <div class="master-box">
+            <h3>已儲存規格</h3>
+            <ul class="master-list" id="listSpec"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 包裝領用區 -->
+    <section class="card" id="section-packing">
+      <div class="card-header">
+        <div class="header-left">
+          <h2>📦 包裝領用區</h2>
+          <span class="lock-tag" id="packingLockTag" style="display:none;">無編輯權限</span>
+        </div>
+        <p class="status-note">同一廠商同一編號可多次領用（含跨日領用），自動計算剩餘件數；全部用完時「記錄進出貨」對應進貨會標紅字並註明出貨完畢</p>
+      </div>
+      <form id="packingForm">
+        <div class="grid">
+          <div class="form-group">
+            <label for="pkgDate">包裝日期 *</label>
+            <input type="date" id="pkgDate" required onchange="refreshRemainingPreview()">
+          </div>
+
+          <div class="form-group">
+            <label for="pkgVendor">廠商 *</label>
+            <select id="pkgVendor" required onchange="refreshRemainingPreview()"></select>
+          </div>
+
+          <div class="form-group">
+            <label for="pkgProduct">商品名稱 *</label>
+            <select id="pkgProduct" required onchange="refreshRemainingPreview()"></select>
+          </div>
+
+          <div class="form-group">
+            <label for="pkgSpec">規格 *</label>
+            <select id="pkgSpec" required onchange="refreshRemainingPreview()"></select>
+          </div>
+
+          <div class="form-group">
+            <label for="pkgCode">編號（板號） *</label>
+            <input type="text" id="pkgCode" placeholder="例如：1" required oninput="refreshRemainingPreview()">
+          </div>
+
+          <div class="form-group">
+            <label for="pkgRemainQty">剩餘件數</label>
+            <input type="number" id="pkgRemainQty" value="" placeholder="-" readonly>
+            <span class="hint-sub" id="pkgRemainHint">請選擇廠商與輸入編號查詢結餘</span>
+          </div>
+
+          <div class="form-group">
+            <label for="pkgUseQty">使用數量 *</label>
+            <input type="number" id="pkgUseQty" min="1" placeholder="請輸入使用數量" required oninput="refreshRemainingPreview()">
+          </div>
+
+          <div class="form-group">
+            <label for="pkgFinishedQty">成品 *</label>
+            <input type="number" id="pkgFinishedQty" min="0" placeholder="請輸入成品數量" required>
+          </div>
+        </div>
+
+        <div class="action-bar">
+          <button type="submit" class="btn-primary" id="pkgSubmitBtn">儲存包裝領用</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 記錄進出貨 -->
+    <section class="card" id="section-io">
+      <div class="card-header">
+        <div class="header-left">
+          <h2>📋 記錄進出貨</h2>
+          <p class="status-note">有使用數量時自動計算：不良品 = 使用數量 × 規格係數（L=15, 2L=12） - 成品</p>
+        </div>
+        <div class="filter-group">
+          <select id="ioTypeFilter" onchange="renderIoTable()">
+            <option value="all">全部紀錄（進貨 / 包裝領用）</option>
+            <option value="進貨">僅看：進貨</option>
+            <option value="包裝領用">僅看：包裝領用</option>
+          </select>
+          <input type="text" id="ioSearch" placeholder="搜尋廠商、商品、規格或編號..." onkeyup="renderIoTable()" style="width: 240px;">
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>日期</th>
+              <th>廠商</th>
+              <th>商品名稱</th>
+              <th>規格</th>
+              <th>編號</th>
+              <th>進貨數量</th>
+              <th>使用數量</th>
+              <th>成品</th>
+              <th>不良品</th>
+              <th>狀態 / 備註</th>
+              <th id="thAction">操作</th>
+            </tr>
+          </thead>
+          <tbody id="ioTableBody">
+            <tr><td colspan="11" class="empty-row">尚無紀錄，請先於上方「進貨區」或「包裝領用區」儲存資料</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
 
   <script>
-    const GAS_URL = '';
+    const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/你的部署ID/exec';
+    const STORAGE_GAS_URL_KEY = 'product_mgmt_gas_url_v1';
 
-    const STORAGE_KEYS = {
-      options: 'mfg_system_options_v14',
-      records: 'mfg_system_records_v14',
-      role: 'mfg_system_role_v14'
-    };
+    function getGasUrl() {
+      const saved = localStorage.getItem(STORAGE_GAS_URL_KEY);
+      return (saved && saved.trim()) ? saved.trim() : DEFAULT_GAS_URL;
+    }
+
+    function setGasUrl(url) {
+      const cleaned = (url || '').trim();
+      if (cleaned) {
+        localStorage.setItem(STORAGE_GAS_URL_KEY, cleaned);
+      }
+      document.getElementById('loginGasUrl').value = cleaned;
+      document.getElementById('toolbarGasUrl').value = cleaned;
+    }
+
+    function saveGasUrlFromToolbar() {
+      const val = document.getElementById('toolbarGasUrl').value.trim();
+      if (!val) {
+        alert('雲端網址不可為空白');
+        document.getElementById('toolbarGasUrl').value = getGasUrl();
+        return;
+      }
+      setGasUrl(val);
+      alert('已儲存雲端網址');
+    }
+
+    function updateSyncBadge(updatedAtStr, isUnsynced = false) {
+      const badge = document.getElementById('syncStatusBadge');
+      if (!badge) return;
+      badge.classList.toggle('unsynced', Boolean(isUnsynced));
+      if (isUnsynced) {
+        badge.textContent = updatedAtStr || '已匯入（尚未同步至雲端）';
+      } else if (updatedAtStr) {
+        badge.textContent = `已同步（${updatedAtStr}）`;
+      } else {
+        badge.textContent = '尚未同步';
+      }
+    }
 
     const ROLE_CONFIG = {
       admin: {
@@ -645,72 +788,26 @@
       }
     };
 
-    const defaultOptions = {
-      supplier: ['龍凱 LONG', '富勝 O-O'],
-      product: ['日本山藥'],
-      spec: ['L', '2L', '3L', '4L']
-    };
-
     const SPEC_MULTIPLIER = {
       'L': 15,
       '2L': 12
     };
 
-    function getCurrentRole() {
-      const saved = localStorage.getItem(STORAGE_KEYS.role);
-      return ROLE_CONFIG[saved] ? saved : 'admin';
-    }
+    let currentUser = null;
+    let cloudOptions = {
+      supplier: ['龍凱 LONG', '富勝 O-O'],
+      product: ['日本山藥'],
+      spec: ['L', '2L', '3L', '4L']
+    };
+    let cloudRecords = [];
 
-    function setCurrentRole(role) {
-      const target = ROLE_CONFIG[role] ? role : 'admin';
-      localStorage.setItem(STORAGE_KEYS.role, target);
-      applyRolePermissions();
-    }
+    window.addEventListener('DOMContentLoaded', () => {
+      setGasUrl(getGasUrl());
+    });
 
-    function handleRoleChange() {
-      const sel = document.getElementById('roleSelect');
-      setCurrentRole(sel.value);
-    }
-
-    function applyRolePermissions() {
-      const role = getCurrentRole();
-      const cfg = ROLE_CONFIG[role];
-
-      const roleSelect = document.getElementById('roleSelect');
-      if (roleSelect) roleSelect.value = role;
-
-      document.getElementById('roleBadge').textContent = cfg.label;
-      document.getElementById('roleDesc').textContent = cfg.desc;
-
-      // 進貨區與新增廠商鎖定狀態
-      const purchaseCard = document.getElementById('section-purchase');
-      const masterCard = document.getElementById('section-vendor-master');
-      const packingCard = document.getElementById('section-packing');
-
-      purchaseCard.classList.toggle('locked-card', !cfg.canPurchaseVendor);
-      masterCard.classList.toggle('locked-card', !cfg.canPurchaseVendor);
-      packingCard.classList.toggle('locked-card', !cfg.canPacking);
-
-      document.getElementById('purchaseLockTag').style.display = cfg.canPurchaseVendor ? 'none' : 'inline-block';
-      document.getElementById('masterLockTag').style.display = cfg.canPurchaseVendor ? 'none' : 'inline-block';
-      document.getElementById('packingLockTag').style.display = cfg.canPacking ? 'none' : 'inline-block';
-
-      document.querySelectorAll('#purchaseForm input, #purchaseForm select, #purchaseForm button').forEach(el => {
-        el.disabled = !cfg.canPurchaseVendor;
-      });
-      document.querySelectorAll('#masterForm input, #masterForm select, #masterForm button').forEach(el => {
-        el.disabled = !cfg.canPurchaseVendor;
-      });
-
-      // 包裝領用區鎖定狀態
-      document.querySelectorAll('#packingForm input, #packingForm select, #packingForm button').forEach(el => {
-        if (el.id === 'pkgRemainQty') return;
-        el.disabled = !cfg.canPacking;
-      });
-
-      // 刪除按鈕與清單重新渲染以套用權限
-      renderMasterLists();
-      renderIoTable();
+    function getRoleMeta() {
+      const role = currentUser && currentUser.role ? currentUser.role : 'packing_only';
+      return ROLE_CONFIG[role] || ROLE_CONFIG.packing_only;
     }
 
     function getSpecMultiplier(spec) {
@@ -732,21 +829,6 @@
       return rawDefect > 0 ? rawDefect : 0;
     }
 
-    function ensureRecordIds(recs) {
-      let changed = false;
-      const updated = recs.map((r, idx) => {
-        if (!r.id) {
-          changed = true;
-          return { ...r, id: `rec_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}` };
-        }
-        return r;
-      });
-      if (changed) {
-        localStorage.setItem(STORAGE_KEYS.records, JSON.stringify(updated));
-      }
-      return updated;
-    }
-
     function toggleSection(bodyId, btnId, headerId) {
       const body = document.getElementById(bodyId);
       const btn = document.getElementById(btnId);
@@ -764,65 +846,265 @@
       }
     }
 
-    function loadOptions() {
-      const saved = localStorage.getItem(STORAGE_KEYS.options);
-      if (!saved) return structuredClone(defaultOptions);
-      const parsed = JSON.parse(saved);
-      return {
-        supplier: parsed.supplier || [...defaultOptions.supplier],
-        product: parsed.product || [...defaultOptions.product],
-        spec: parsed.spec || [...defaultOptions.spec]
-      };
+    async function apiGet(params) {
+      const gasUrl = getGasUrl();
+      const query = new URLSearchParams(params).toString();
+      const resp = await fetch(`${gasUrl}?${query}`);
+      return resp.json();
     }
 
-    function saveOptions(opts) {
-      localStorage.setItem(STORAGE_KEYS.options, JSON.stringify(opts));
+    async function apiPost(payload) {
+      const gasUrl = getGasUrl();
+      const resp = await fetch(gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          ...payload,
+          username: currentUser.username,
+          pin: currentUser.pin
+        })
+      });
+      return resp.json();
     }
 
-    function loadRecords() {
-      const saved = localStorage.getItem(STORAGE_KEYS.records);
-      const recs = saved ? JSON.parse(saved) : [];
-      return ensureRecordIds(recs);
-    }
-
-    function saveRecords(recs) {
-      localStorage.setItem(STORAGE_KEYS.records, JSON.stringify(recs));
-    }
-
-    function deleteRecordById(recordId) {
-      if (!ROLE_CONFIG[getCurrentRole()].canDelete) {
-        alert('目前權限組沒有刪除紀錄的權限！');
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const inputUrl = document.getElementById('loginGasUrl').value.trim();
+      if (inputUrl) {
+        setGasUrl(inputUrl);
+      }
+      const gasUrl = getGasUrl();
+      if (!gasUrl || gasUrl.includes('你的部署ID')) {
+        alert('請先輸入你的 Google Apps Script 網址（/exec）！');
         return;
       }
 
-      const list = loadRecords();
-      const target = list.find(item => item.id === recordId);
-      if (!target) return;
+      const username = document.getElementById('loginUser').value.trim();
+      const pin = document.getElementById('loginPin').value.trim();
+      const btn = document.getElementById('loginBtn');
+      btn.disabled = true;
+      btn.textContent = '登入中...';
 
-      let confirmMsg = `確定要刪除這筆「${target.category}」紀錄嗎？（日期：${target.date}、廠商：${target.vendor}、編號：${target.code}）`;
-      if (target.category === '進貨') {
-        const hasUsage = list.some(r =>
-          r.category === '包裝領用' &&
-          (r.date || '').trim() === (target.date || '').trim() &&
-          (r.vendor || '').trim().toLowerCase() === (target.vendor || '').trim().toLowerCase() &&
-          (r.code || '').trim().toLowerCase() === (target.code || '').trim().toLowerCase()
-        );
-        if (hasUsage) {
-          confirmMsg = `注意：此進貨批次已有「包裝領用」紀錄，刪除進貨紀錄可能影響剩餘件數核銷。仍確定要刪除嗎？`;
+      try {
+        const res = await apiGet({ action: 'loadAll', username, pin });
+        if (!res.ok) {
+          alert(res.error || '帳號或 PIN 碼錯誤');
+          return;
         }
+
+        currentUser = {
+          username: res.user.username,
+          role: res.user.role,
+          pin
+        };
+
+        cloudOptions = {
+          supplier: (res.options && Array.isArray(res.options.supplier) && res.options.supplier.length)
+            ? res.options.supplier
+            : ['龍凱 LONG', '富勝 O-O'],
+          product: (res.options && Array.isArray(res.options.product) && res.options.product.length)
+            ? res.options.product
+            : ['日本山藥'],
+          spec: (res.options && Array.isArray(res.options.spec) && res.options.spec.length)
+            ? res.options.spec
+            : ['L', '2L', '3L', '4L']
+        };
+
+        cloudRecords = Array.isArray(res.records) ? res.records : [];
+
+        document.getElementById('loginCard').style.display = 'none';
+        document.getElementById('appContainer').style.display = 'block';
+        setGasUrl(gasUrl);
+        updateSyncBadge(res.updatedAt || '');
+
+        ['pDate', 'pkgDate'].forEach(id => {
+          document.getElementById(id).valueAsDate = new Date();
+        });
+
+        applyRolePermissions();
+        populateAllSelects();
+        refreshRemainingPreview();
+        renderLiveStockTwoCol();
+        renderIoTable();
+      } catch (err) {
+        alert('連線雲端失敗：' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '登入系統';
       }
+    });
 
-      if (!confirm(confirmMsg)) return;
+    async function reloadCloudData() {
+      if (!currentUser) return;
+      const btn = document.getElementById('syncBtn');
+      btn.disabled = true;
+      btn.textContent = '下載中...';
+      try {
+        const res = await apiGet({
+          action: 'loadAll',
+          username: currentUser.username,
+          pin: currentUser.pin
+        });
+        if (!res.ok) {
+          alert(res.error || '下載失敗');
+          return;
+        }
+        currentUser.role = res.user.role;
+        cloudOptions = {
+          supplier: (res.options && Array.isArray(res.options.supplier) && res.options.supplier.length)
+            ? res.options.supplier
+            : ['龍凱 LONG', '富勝 O-O'],
+          product: (res.options && Array.isArray(res.options.product) && res.options.product.length)
+            ? res.options.product
+            : ['日本山藥'],
+          spec: (res.options && Array.isArray(res.options.spec) && res.options.spec.length)
+            ? res.options.spec
+            : ['L', '2L', '3L', '4L']
+        };
+        cloudRecords = Array.isArray(res.records) ? res.records : [];
+        updateSyncBadge(res.updatedAt || '');
+        applyRolePermissions();
+        populateAllSelects();
+        refreshRemainingPreview();
+        renderLiveStockTwoCol();
+        renderIoTable();
+        alert('已下載最新雲端資料');
+      } catch (err) {
+        alert('下載失敗：' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '⬇️ 下載資料';
+      }
+    }
 
-      const updated = list.filter(item => item.id !== recordId);
-      saveRecords(updated);
-      renderLiveStockTwoCol();
+    async function uploadFullToCloud() {
+      if (!currentUser) return;
+      if (currentUser.role !== 'admin') {
+        alert('整份覆蓋上傳雲端僅限管理員（全部權限組）操作！');
+        return;
+      }
+      const btn = document.getElementById('uploadCloudBtn');
+      btn.disabled = true;
+      btn.textContent = '上傳中...';
+      try {
+        const res = await apiPost({
+          action: 'fullSync',
+          options: cloudOptions,
+          records: cloudRecords
+        });
+        if (!res.ok) {
+          alert(res.error || '上傳雲端失敗');
+          return;
+        }
+        updateSyncBadge(res.updatedAt || '');
+        alert('已將目前資料完整上傳至雲端！');
+      } catch (err) {
+        alert('上傳雲端失敗：' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '☁️ 上傳雲端';
+      }
+    }
+
+    function exportBackupJson() {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        options: cloudOptions,
+        records: cloudRecords
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `商品製造管理備份_${dateStr}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function triggerImportJson() {
+      document.getElementById('importJsonInput').click();
+    }
+
+    async function handleImportJson(event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const importedOptions = parsed.options || parsed;
+        const importedRecords = Array.isArray(parsed.records) ? parsed.records : [];
+
+        if (!confirm(`確定要匯入「${file.name}」（共 ${importedRecords.length} 筆紀錄）嗎？這會覆蓋目前畫面資料。`)) {
+          return;
+        }
+
+        if (importedOptions.supplier || importedOptions.product || importedOptions.spec) {
+          cloudOptions = {
+            supplier: Array.isArray(importedOptions.supplier) ? importedOptions.supplier : cloudOptions.supplier,
+            product: Array.isArray(importedOptions.product) ? importedOptions.product : cloudOptions.product,
+            spec: Array.isArray(importedOptions.spec) ? importedOptions.spec : cloudOptions.spec
+          };
+        }
+        cloudRecords = importedRecords;
+
+        populateAllSelects();
+        refreshRemainingPreview();
+        renderLiveStockTwoCol();
+        renderIoTable();
+
+        if (currentUser && currentUser.role === 'admin' && confirm('是否立即將匯入的資料同步上傳到雲端試算表？')) {
+          await uploadFullToCloud();
+        } else {
+          updateSyncBadge('已匯入（尚未同步至雲端）', true);
+          alert('已匯入 JSON 至目前畫面！若需同步到雲端，請由管理員點擊「☁️ 上傳雲端」。');
+        }
+      } catch (err) {
+        alert('JSON 匯入失敗：' + err.message);
+      }
+    }
+
+    function logoutUser() {
+      currentUser = null;
+      document.getElementById('loginPin').value = '';
+      document.getElementById('appContainer').style.display = 'none';
+      document.getElementById('loginCard').style.display = 'block';
+    }
+
+    function applyRolePermissions() {
+      const cfg = getRoleMeta();
+      document.getElementById('currentUsername').textContent = currentUser.username;
+      document.getElementById('currentRoleBadge').textContent = cfg.label;
+      document.getElementById('currentRoleDesc').textContent = cfg.desc;
+
+      document.getElementById('uploadCloudBtn').disabled = (currentUser.role !== 'admin');
+
+      document.getElementById('section-purchase').classList.toggle('locked-card', !cfg.canPurchaseVendor);
+      document.getElementById('section-vendor-master').classList.toggle('locked-card', !cfg.canPurchaseVendor);
+      document.getElementById('section-packing').classList.toggle('locked-card', !cfg.canPacking);
+
+      document.getElementById('purchaseLockTag').style.display = cfg.canPurchaseVendor ? 'none' : 'inline-block';
+      document.getElementById('masterLockTag').style.display = cfg.canPurchaseVendor ? 'none' : 'inline-block';
+      document.getElementById('packingLockTag').style.display = cfg.canPacking ? 'none' : 'inline-block';
+
+      document.querySelectorAll('#purchaseForm input, #purchaseForm select, #purchaseForm button').forEach(el => {
+        el.disabled = !cfg.canPurchaseVendor;
+      });
+      document.querySelectorAll('#masterForm input, #masterForm select, #masterForm button').forEach(el => {
+        el.disabled = !cfg.canPurchaseVendor;
+      });
+      document.querySelectorAll('#packingForm input, #packingForm select, #packingForm button').forEach(el => {
+        if (el.id === 'pkgRemainQty') return;
+        el.disabled = !cfg.canPacking;
+      });
+
+      renderMasterLists();
       renderIoTable();
-      refreshRemainingPreview();
     }
 
     function populateAllSelects() {
-      const opts = loadOptions();
       const map = {
         supplier: ['pSupplier', 'pkgVendor'],
         product: ['pProduct', 'pkgProduct'],
@@ -841,14 +1123,14 @@
           emptyOpt.textContent = '';
           sel.appendChild(emptyOpt);
 
-          (opts[key] || []).forEach(item => {
+          (cloudOptions[key] || []).forEach(item => {
             const opt = document.createElement('option');
             opt.value = item;
             opt.textContent = item;
             sel.appendChild(opt);
           });
 
-          if (currentVal && (opts[key] || []).includes(currentVal)) {
+          if (currentVal && (cloudOptions[key] || []).includes(currentVal)) {
             sel.value = currentVal;
           } else {
             sel.value = '';
@@ -861,8 +1143,7 @@
     }
 
     function renderMasterLists() {
-      const opts = loadOptions();
-      const canEdit = ROLE_CONFIG[getCurrentRole()].canPurchaseVendor;
+      const canEdit = getRoleMeta().canPurchaseVendor;
       const listMap = {
         supplier: 'listSupplier',
         product: 'listProduct',
@@ -872,7 +1153,7 @@
       Object.entries(listMap).forEach(([category, ulId]) => {
         const ul = document.getElementById(ulId);
         if (!ul) return;
-        const items = opts[category] || [];
+        const items = cloudOptions[category] || [];
         ul.innerHTML = '';
 
         if (items.length === 0) {
@@ -885,7 +1166,6 @@
           li.className = 'master-item';
           const span = document.createElement('span');
           span.textContent = item;
-
           li.appendChild(span);
 
           if (canEdit) {
@@ -902,23 +1182,27 @@
       });
     }
 
-    function deleteMasterItem(category, itemValue) {
-      if (!ROLE_CONFIG[getCurrentRole()].canPurchaseVendor) {
+    async function deleteMasterItem(category, itemValue) {
+      if (!getRoleMeta().canPurchaseVendor) {
         alert('目前權限組沒有編輯廠商與品項資料的權限！');
         return;
       }
       if (!confirm(`確定要刪除「${itemValue}」嗎？`)) return;
-      const opts = loadOptions();
-      opts[category] = (opts[category] || []).filter(item => item !== itemValue);
-      saveOptions(opts);
+      const res = await apiPost({ action: 'deleteOption', category, value: itemValue });
+      if (!res.ok) {
+        alert(res.error || '刪除失敗');
+        return;
+      }
+      cloudOptions[category] = (cloudOptions[category] || []).filter(item => item !== itemValue);
+      updateSyncBadge(res.updatedAt || '');
       populateAllSelects();
       refreshRemainingPreview();
       applyRolePermissions();
     }
 
-    document.getElementById('masterForm').addEventListener('submit', (e) => {
+    document.getElementById('masterForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!ROLE_CONFIG[getCurrentRole()].canPurchaseVendor) {
+      if (!getRoleMeta().canPurchaseVendor) {
         alert('目前權限組沒有編輯廠商與品項資料的權限！');
         return;
       }
@@ -932,23 +1216,26 @@
         return;
       }
 
-      const opts = loadOptions();
-      let addedCount = 0;
+      const toAdd = [
+        ['supplier', supplierVal],
+        ['product', productVal],
+        ['spec', specVal]
+      ].filter(([, val]) => val);
 
-      if (supplierVal && !opts.supplier.includes(supplierVal)) {
-        opts.supplier.push(supplierVal);
-        addedCount++;
-      }
-      if (productVal && !opts.product.includes(productVal)) {
-        opts.product.push(productVal);
-        addedCount++;
-      }
-      if (specVal && !opts.spec.includes(specVal)) {
-        opts.spec.push(specVal);
-        addedCount++;
+      let lastUpdated = '';
+      for (const [category, value] of toAdd) {
+        if (!(cloudOptions[category] || []).includes(value)) {
+          const res = await apiPost({ action: 'addOption', category, value });
+          if (!res.ok) {
+            alert(res.error || '儲存失敗');
+            return;
+          }
+          if (res.updatedAt) lastUpdated = res.updatedAt;
+          cloudOptions[category].push(value);
+        }
       }
 
-      saveOptions(opts);
+      if (lastUpdated) updateSyncBadge(lastUpdated);
       populateAllSelects();
 
       if (supplierVal) {
@@ -970,34 +1257,32 @@
 
       refreshRemainingPreview();
       applyRolePermissions();
-      alert(addedCount > 0 ? '已儲存資料並更新下拉選單！' : '該項目已存在於清單中，已為你選取。');
+      alert('已儲存資料並同步至雲端！');
     });
 
-    function isDuplicatePurchaseCodeOnDate(date, vendor, code) {
-      const targetDate = (date || '').trim();
+    function isDuplicatePurchaseCode(vendor, code) {
       const targetVendor = (vendor || '').trim().toLowerCase();
       const targetCode = (code || '').trim().toLowerCase();
-      if (!targetDate || !targetVendor || !targetCode) return false;
+      if (!targetVendor || !targetCode) return false;
 
-      return loadRecords().some(r => {
+      return cloudRecords.some(r => {
         return r.category === '進貨' &&
-          (r.date || '').trim() === targetDate &&
-          (r.vendor || '').trim().toLowerCase() === targetVendor &&
-          (r.code || '').trim().toLowerCase() === targetCode;
+          String(r.vendor || '').trim().toLowerCase() === targetVendor &&
+          String(r.code || '').trim().toLowerCase() === targetCode;
       });
     }
 
-    function getBatchBalance(date, vendor, code) {
-      const targetDate = (date || '').trim();
+    function getBatchBalance(_date, vendor, code) {
       const targetVendor = (vendor || '').trim().toLowerCase();
       const targetCode = (code || '').trim().toLowerCase();
-      const records = loadRecords();
+      if (!targetVendor || !targetCode) {
+        return { found: false, purchaseQty: 0, usedQty: 0, remainingQty: 0 };
+      }
 
-      const purchaseRecs = records.filter(r =>
+      const purchaseRecs = cloudRecords.filter(r =>
         r.category === '進貨' &&
-        (r.date || '').trim() === targetDate &&
-        (!targetVendor || (r.vendor || '').trim().toLowerCase() === targetVendor) &&
-        (r.code || '').trim().toLowerCase() === targetCode
+        String(r.vendor || '').trim().toLowerCase() === targetVendor &&
+        String(r.code || '').trim().toLowerCase() === targetCode
       );
 
       if (purchaseRecs.length === 0) {
@@ -1005,12 +1290,11 @@
       }
 
       const purchaseQty = purchaseRecs.reduce((sum, r) => sum + (Number(r.purchaseQty) || 0), 0);
-      const usedQty = records
+      const usedQty = cloudRecords
         .filter(r =>
           r.category === '包裝領用' &&
-          (r.date || '').trim() === targetDate &&
-          (!targetVendor || (r.vendor || '').trim().toLowerCase() === targetVendor) &&
-          (r.code || '').trim().toLowerCase() === targetCode
+          String(r.vendor || '').trim().toLowerCase() === targetVendor &&
+          String(r.code || '').trim().toLowerCase() === targetCode
         )
         .reduce((sum, r) => sum + (Number(r.useQty) || 0), 0);
 
@@ -1022,11 +1306,8 @@
       const container = document.getElementById('liveStockTwoCol');
       if (!container) return;
 
-      const opts = loadOptions();
-      const records = loadRecords();
-
-      const vendors = (opts.supplier && opts.supplier.length > 0)
-        ? opts.supplier.slice(0, 2)
+      const vendors = (cloudOptions.supplier && cloudOptions.supplier.length > 0)
+        ? cloudOptions.supplier.slice(0, 2)
         : ['龍凱 LONG', '富勝 O-O'];
 
       if (vendors.length === 1) {
@@ -1045,8 +1326,8 @@
         const ul = document.createElement('ul');
         ul.className = 'stock-list';
 
-        const vendorPurchases = records.filter(r =>
-          r.category === '進貨' && (r.vendor || '').trim() === vendorName.trim()
+        const vendorPurchases = cloudRecords.filter(r =>
+          r.category === '進貨' && String(r.vendor || '').trim() === vendorName.trim()
         );
 
         const activeBoards = [];
@@ -1097,16 +1378,16 @@
       const remainInput = document.getElementById('pkgRemainQty');
       const hintEl = document.getElementById('pkgRemainHint');
 
-      if (!date || !vendor || !code) {
+      if (!vendor || !code) {
         remainInput.value = '';
-        hintEl.textContent = '請選擇廠商、輸入日期與編號查詢結餘';
+        hintEl.textContent = '請選擇廠商與輸入編號查詢結餘';
         return;
       }
 
       const info = getBatchBalance(date, vendor, code);
       if (!info.found) {
         remainInput.value = '';
-        hintEl.textContent = `查無 ${date}「${vendor}」編號「${code}」的進貨紀錄`;
+        hintEl.textContent = `查無「${vendor}」編號「${code}」的進貨紀錄`;
         return;
       }
 
@@ -1120,34 +1401,9 @@
       }
     }
 
-    async function syncToGas(payload) {
-      if (!GAS_URL) return;
-      try {
-        await fetch(GAS_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload)
-        });
-      } catch (err) {
-        console.warn('GAS 同步失敗，已保留於本機：', err);
-      }
-    }
-
-    function appendRecord(rec) {
-      const list = loadRecords();
-      list.unshift({
-        id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        ...rec
-      });
-      saveRecords(list);
-      renderLiveStockTwoCol();
-      renderIoTable();
-      syncToGas(rec);
-    }
-
-    document.getElementById('purchaseForm').addEventListener('submit', (e) => {
+    document.getElementById('purchaseForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!ROLE_CONFIG[getCurrentRole()].canPurchaseVendor) {
+      if (!getRoleMeta().canPurchaseVendor) {
         alert('目前權限組沒有編輯進貨區的權限！');
         return;
       }
@@ -1159,13 +1415,14 @@
       const code = document.getElementById('pCode').value.trim();
       const qty = Number(document.getElementById('pQty').value) || 0;
 
-      if (isDuplicatePurchaseCodeOnDate(date, supplier, code)) {
-        alert(`「${date}」的「${supplier}」已經有相同進貨編號「${code}」的紀錄，同一供應商同一天不能有相同編號！`);
+      if (isDuplicatePurchaseCode(supplier, code)) {
+        alert(`「${supplier}」已經有相同進貨編號「${code}」的紀錄，同一供應商不能有相同編號！`);
         document.getElementById('pCode').focus();
         return;
       }
 
       const rec = {
+        id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         category: '進貨',
         date,
         vendor: supplier,
@@ -1174,11 +1431,19 @@
         code,
         purchaseQty: qty,
         useQty: '-',
+        remainingAfterUse: '',
         finishedQty: '-',
         defectQty: '-'
       };
-      appendRecord(rec);
 
+      const res = await apiPost({ action: 'addRecord', record: rec });
+      if (!res.ok) {
+        alert(res.error || '儲存進貨紀錄失敗');
+        return;
+      }
+
+      cloudRecords.unshift(rec);
+      updateSyncBadge(res.updatedAt || '');
       document.getElementById('pSupplier').value = '';
       document.getElementById('pProduct').value = '';
       document.getElementById('pSpec').value = '';
@@ -1186,12 +1451,14 @@
       document.getElementById('pQty').value = '';
 
       refreshRemainingPreview();
-      alert('已儲存進貨紀錄並清空欄位數據');
+      renderLiveStockTwoCol();
+      renderIoTable();
+      alert('已儲存進貨紀錄並同步至雲端');
     });
 
-    document.getElementById('packingForm').addEventListener('submit', (e) => {
+    document.getElementById('packingForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!ROLE_CONFIG[getCurrentRole()].canPacking) {
+      if (!getRoleMeta().canPacking) {
         alert('目前權限組沒有編輯包裝領用區的權限！');
         return;
       }
@@ -1206,7 +1473,7 @@
 
       const info = getBatchBalance(date, vendor, code);
       if (!info.found) {
-        alert(`找不到「${date}」廠商「${vendor}」編號「${code}」的進貨紀錄，請先至進貨區建立進貨！`);
+        alert(`找不到廠商「${vendor}」編號「${code}」的進貨紀錄，請先至進貨區建立進貨！`);
         document.getElementById('pkgCode').focus();
         return;
       }
@@ -1227,6 +1494,7 @@
       const defectQty = calculateDefectQty(useQty, spec, finishedQty);
 
       const rec = {
+        id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         category: '包裝領用',
         date,
         vendor,
@@ -1239,8 +1507,15 @@
         finishedQty,
         defectQty
       };
-      appendRecord(rec);
 
+      const res = await apiPost({ action: 'addRecord', record: rec });
+      if (!res.ok) {
+        alert(res.error || '儲存包裝領用失敗');
+        return;
+      }
+
+      cloudRecords.unshift(rec);
+      updateSyncBadge(res.updatedAt || '');
       document.getElementById('pkgVendor').value = '';
       document.getElementById('pkgProduct').value = '';
       document.getElementById('pkgSpec').value = '';
@@ -1248,7 +1523,11 @@
       document.getElementById('pkgRemainQty').value = '';
       document.getElementById('pkgUseQty').value = '';
       document.getElementById('pkgFinishedQty').value = '';
-      document.getElementById('pkgRemainHint').textContent = '請選擇廠商、輸入日期與編號查詢結餘';
+      document.getElementById('pkgRemainHint').textContent = '請選擇廠商與輸入編號查詢結餘';
+
+      refreshRemainingPreview();
+      renderLiveStockTwoCol();
+      renderIoTable();
 
       if (newRemaining === 0) {
         alert(`已儲存包裝領用紀錄！廠商「${vendor}」編號「${code}」已全部領用完畢（結餘 0 件），記錄進出貨已標示出貨完畢。`);
@@ -1257,14 +1536,50 @@
       }
     });
 
+    async function deleteRecordById(recordId) {
+      if (!getRoleMeta().canDelete) {
+        alert('目前權限組沒有刪除紀錄的權限！');
+        return;
+      }
+
+      const target = cloudRecords.find(item => item.id === recordId);
+      if (!target) return;
+
+      let confirmMsg = `確定要刪除這筆「${target.category}」紀錄嗎？（日期：${target.date}、廠商：${target.vendor}、編號：${target.code}）`;
+      if (target.category === '進貨') {
+        const hasUsage = cloudRecords.some(r =>
+          r.category === '包裝領用' &&
+          String(r.vendor || '').trim().toLowerCase() === String(target.vendor || '').trim().toLowerCase() &&
+          String(r.code || '').trim().toLowerCase() === String(target.code || '').trim().toLowerCase()
+        );
+        if (hasUsage) {
+          confirmMsg = `注意：此進貨批次已有「包裝領用」紀錄，刪除進貨紀錄可能影響剩餘件數核銷。仍確定要刪除嗎？`;
+        }
+      }
+
+      if (!confirm(confirmMsg)) return;
+
+      const res = await apiPost({ action: 'deleteRecord', id: recordId });
+      if (!res.ok) {
+        alert(res.error || '刪除紀錄失敗');
+        return;
+      }
+
+      cloudRecords = cloudRecords.filter(item => item.id !== recordId);
+      updateSyncBadge(res.updatedAt || '');
+      renderLiveStockTwoCol();
+      renderIoTable();
+      refreshRemainingPreview();
+    }
+
     function renderIoTable() {
       const tbody = document.getElementById('ioTableBody');
+      if (!currentUser) return;
       const filterCategory = document.getElementById('ioTypeFilter').value;
       const keyword = document.getElementById('ioSearch').value.trim().toLowerCase();
-      const allRecords = loadRecords();
-      const canDelete = ROLE_CONFIG[getCurrentRole()].canDelete;
+      const canDelete = getRoleMeta().canDelete;
 
-      const filtered = allRecords.filter(r => {
+      const filtered = cloudRecords.filter(r => {
         const matchCat = filterCategory === 'all' || r.category === filterCategory;
         const text = `${r.category} ${r.date} ${r.vendor} ${r.product} ${r.spec} ${r.code || ''}`.toLowerCase();
         const matchKw = !keyword || text.includes(keyword);
@@ -1290,11 +1605,13 @@
             statusText = `剩餘 ${bal.remainingQty} 件`;
           }
         } else if (r.category === '包裝領用') {
-          const rem = typeof r.remainingAfterUse === 'number' ? r.remainingAfterUse : getBatchBalance(r.date, r.vendor, r.code).remainingQty;
-          statusText = rem <= 0 ? `領用（結餘 0 件・出貨完畢）` : `領用（結餘 ${rem} 件）`;
+          const rem = (r.remainingAfterUse !== '' && r.remainingAfterUse !== undefined && !Number.isNaN(Number(r.remainingAfterUse)))
+            ? Number(r.remainingAfterUse)
+            : getBatchBalance(r.date, r.vendor, r.code).remainingQty;
+          statusText = rem <= 0 ? '領用（結餘 0 件・出貨完畢）' : `領用（結餘 ${rem} 件）`;
         }
 
-        const useDisplay = r.useQty !== undefined ? r.useQty : '-';
+        const useDisplay = r.useQty !== undefined && r.useQty !== '' ? r.useQty : '-';
         const computedDefect = calculateDefectQty(useDisplay, r.spec, r.finishedQty);
         const defectDisplay = computedDefect !== '-'
           ? `<span class="defect-val">${computedDefect}</span>`
@@ -1333,13 +1650,6 @@
         tbody.appendChild(tr);
       });
     }
-
-    ['pDate', 'pkgDate'].forEach(id => {
-      document.getElementById(id).valueAsDate = new Date();
-    });
-    populateAllSelects();
-    refreshRemainingPreview();
-    applyRolePermissions();
   </script>
 </body>
 </html>
