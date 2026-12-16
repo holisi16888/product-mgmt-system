@@ -726,6 +726,19 @@
     const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/你的部署ID/exec';
     const STORAGE_GAS_URL_KEY = 'product_mgmt_gas_url_v1';
 
+    function formatDateYMD(val) {
+      if (!val) return '';
+      if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) {
+        return val.trim();
+      }
+      const d = new Date(val);
+      if (isNaN(d.getTime())) return String(val);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
     function getGasUrl() {
       const saved = localStorage.getItem(STORAGE_GAS_URL_KEY);
       return (saved && saved.trim()) ? saved.trim() : DEFAULT_GAS_URL;
@@ -1336,7 +1349,7 @@
           if (bal.found && bal.remainingQty > 0) {
             activeBoards.push({
               boardCode: p.code,
-              date: p.date,
+              date: formatDateYMD(p.date),
               product: p.product,
               spec: p.spec,
               remainingQty: bal.remainingQty
@@ -1408,7 +1421,7 @@
         return;
       }
 
-      const date = document.getElementById('pDate').value;
+      const date = formatDateYMD(document.getElementById('pDate').value);
       const supplier = document.getElementById('pSupplier').value;
       const product = document.getElementById('pProduct').value;
       const spec = document.getElementById('pSpec').value;
@@ -1463,7 +1476,7 @@
         return;
       }
 
-      const date = document.getElementById('pkgDate').value;
+      const date = formatDateYMD(document.getElementById('pkgDate').value);
       const vendor = document.getElementById('pkgVendor').value;
       const product = document.getElementById('pkgProduct').value;
       const spec = document.getElementById('pkgSpec').value;
@@ -1545,7 +1558,8 @@
       const target = cloudRecords.find(item => item.id === recordId);
       if (!target) return;
 
-      let confirmMsg = `確定要刪除這筆「${target.category}」紀錄嗎？（日期：${target.date}、廠商：${target.vendor}、編號：${target.code}）`;
+      const displayDate = formatDateYMD(target.date);
+      let confirmMsg = `確定要刪除這筆「${target.category}」紀錄嗎？（日期：${displayDate}、廠商：${target.vendor}、編號：${target.code}）`;
       if (target.category === '進貨') {
         const hasUsage = cloudRecords.some(r =>
           r.category === '包裝領用' &&
@@ -1581,7 +1595,8 @@
 
       const filtered = cloudRecords.filter(r => {
         const matchCat = filterCategory === 'all' || r.category === filterCategory;
-        const text = `${r.category} ${r.date} ${r.vendor} ${r.product} ${r.spec} ${r.code || ''}`.toLowerCase();
+        const formattedDate = formatDateYMD(r.date);
+        const text = `${r.category} ${formattedDate} ${r.date} ${r.vendor} ${r.product} ${r.spec} ${r.code || ''}`.toLowerCase();
         const matchKw = !keyword || text.includes(keyword);
         return matchCat && matchKw;
       });
@@ -1623,7 +1638,7 @@
         }
 
         tr.innerHTML = `
-          <td>${r.date}</td>
+          <td>${formatDateYMD(r.date)}</td>
           <td>${r.vendor}</td>
           <td><strong>${r.product}</strong></td>
           <td>${r.spec}</td>
