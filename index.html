@@ -287,13 +287,15 @@
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; background: #fff; }
     th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
     th { background: #f8fafc; font-weight: 700; color: #334155; }
-    tbody tr:hover { background: #f8fafc; }
+    tbody tr:hover { background: #f1f5f9; }
     .empty-row { text-align: center !important; color: var(--muted); padding: 20px !important; }
     .filter-group { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
     .status-note { font-size: 0.85rem; color: var(--muted); margin: 0; }
     .sold-out-row, .sold-out-row td { color: var(--danger) !important; font-weight: 600; }
     .sold-out-tag { display: inline-block; color: var(--danger); font-weight: 700; }
     .defect-val { color: var(--danger); font-weight: 700; }
+    .group-divider td { border-top: 2px solid #94a3b8; }
+    .group-alt-bg { background: #f8fafc; }
   </style>
 </head>
 <body>
@@ -502,7 +504,7 @@
       <div class="card-header">
         <div class="header-left">
           <h2>📋 記錄進出貨</h2>
-          <p class="status-note">有使用數量時自動計算：不良品 = 使用數量 × 規格係數（L=15, 2L=12） - 成品</p>
+          <p class="status-note">已出貨完畢的批次會優先排在最前，並將同廠商、同品項、同規格、同板號的進貨與領用紀錄排在一起</p>
         </div>
         <div class="filter-group">
           <select id="ioTypeFilter" onchange="renderIoTable()">
@@ -1116,41 +1118,124 @@
       refreshRemainingPreview();
     }
 
+    function getBatchGroupKey(record) {
+      return [
+        String(record.vendor || '').trim().toLowerCase(),
+        String(record.product || '').trim().toLowerCase(),
+        String(record.spec || '').trim().toLowerCase(),
+        String(record.code || '').trim().toLowerCase()
+      ].join('|');
+    }
+
+    function sortRecordsByCompletedGroups(records) {
+      const groupMap = new Map();
+
+      records.forEach(r => {
+        const key = getBatchGroupKey(r);
+        if (!groupMap.has(key)) groupMap.set(key, []);
+        groupMap.get(key).push(r);
+      });
+
+      const groups = Array.from(groupMap.entries()).map(([key, items]) => {
+        const sample = items[0] || {};
+        const bal = getBatchBalance(sample.date, sample.vendor, sample.code);
+        const isCompleted = bal.found && bal.remainingQty <= 0;
+
+        // 群組內排序：進貨(1) -> 包裝領用(2)，同類型依日期與建立順序排列
+        items.sort((a, b) => {
+          const typeOrderA = a.category === '進貨' ? 1 : 2;
+          const typeOrderB = b.category === '進貨' ? 1 : 2;
+          if (typeOrderA !== typeOrderB) return typeOrderA - typeOrderB;
+
+          const dateA = formatDateYMD(a.date);
+          const dateB = formatDateYMD(b.date);
+          if (dateA !== dateB) return dateA.localeCompare(dateB);
+
+          return String(a.id || '').localeCompare(String(b.id || ''));
+        });
+
+        // 群組代表日期取該組最新日期（用於群組間排序）
+        const latestDate = items.reduce((max, item) => {
+          const d = formatDateYMD(item.date);
+          return d > max ? d : max;
+        }, '');
+
+        return { key, items, isCompleted, latestDate };
+      });
+
+      // 群組間排序：已出貨完畢優先 -> 最新日期由新到舊 -> 群組鍵值
+      groups.sort((a, b) => {
+        if (a.isCompleted !== b.isCompleted) return a.isCompleted ? -1 : 1;
+        if (a.latestDate !== b.latestDate) return b.latestDate.localeCompare(a.latestDate);
+        return a.key.localeCompare(b.key, 'zh-Hant', { numeric: true });
+      });
+
+      const flat = [];
+      groups.forEach((group, groupIdx) => {
+        group.items.forEach((rec, idxInGroup) => {
+          flat.push({
+            rec,
+            groupIndex: groupIdx,
+            isGroupStart: idxInGroup === 0,
+            isGroupCompleted: group.isCompleted
+          });
+        });
+      });
+      return flat;
+    }
+
     function renderIoTable() {
       const tbody = document.getElementById('ioTableBody');
       if (!currentUser) return;
       const filterCategory = document.getElementById('ioTypeFilter').value;
       const keyword = document.getElementById('ioSearch').value.trim().toLowerCase();
       const canDelete = getRoleMeta().canDelete;
+
       const filtered = cloudRecords.filter(r => {
         const matchCat = filterCategory === 'all' || r.category === filterCategory;
         const formattedDate = formatDateYMD(r.date);
         const text = `${r.category} ${formattedDate} ${r.date} ${r.vendor} ${r.product} ${r.spec} ${r.code || ''}`.toLowerCase();
         return matchCat && (!keyword || text.includes(keyword));
       });
+
       if (filtered.length === 0) {
         tbody.innerHTML = '<tr><td colspan="11" class="empty-row">尚無紀錄，請先於上方「進貨區」或「包裝領用區」儲存資料</td></tr>';
         return;
       }
+
+      const orderedRows = sortRecordsByCompletedGroups(filtered);
       tbody.innerHTML = '';
-      filtered.forEach(r => {
+
+      orderedRows.forEach(({ rec: r, groupIndex, isGroupStart, isGroupCompleted }) => {
         let isSoldOut = false;
         let statusText = '-';
+
         if (r.category === '進貨') {
           const bal = getBatchBalance(r.date, r.vendor, r.code);
-          if (bal.found && bal.remainingQty <= 0) { isSoldOut = true; statusText = '出貨完畢'; }
-          else if (bal.found) { statusText = `剩餘 ${bal.remainingQty} 件`; }
+          if (bal.found && bal.remainingQty <= 0) {
+            isSoldOut = true;
+            statusText = '出貨完畢';
+          } else if (bal.found) {
+            statusText = `剩餘 ${bal.remainingQty} 件`;
+          }
         } else if (r.category === '包裝領用') {
           const rem = (r.remainingAfterUse !== '' && r.remainingAfterUse !== undefined && !Number.isNaN(Number(r.remainingAfterUse)))
             ? Number(r.remainingAfterUse)
             : getBatchBalance(r.date, r.vendor, r.code).remainingQty;
-          statusText = rem <= 0 ? '領用（結餘 0 件・出貨完畢）' : `領用（結餘 ${rem} 件）`;
+          statusText = rem <= 0
+            ? '領用（結餘 0 件・出貨完畢）'
+            : (isGroupCompleted ? `領用（結餘 ${rem} 件・出貨完畢）` : `領用（結餘 ${rem} 件）`);
         }
+
         const useDisplay = r.useQty !== undefined && r.useQty !== '' ? r.useQty : '-';
         const computedDefect = calculateDefectQty(useDisplay, r.spec, r.finishedQty);
         const defectDisplay = computedDefect !== '-' ? `<span class="defect-val">${computedDefect}</span>` : '-';
+
         const tr = document.createElement('tr');
         if (isSoldOut) tr.classList.add('sold-out-row');
+        if (isGroupStart && groupIndex > 0) tr.classList.add('group-divider');
+        if (groupIndex % 2 === 1) tr.classList.add('group-alt-bg');
+
         tr.innerHTML = `
           <td>${formatDateYMD(r.date)}</td>
           <td>${r.vendor}</td>
@@ -1164,6 +1249,7 @@
           <td>${isSoldOut ? `<span class="sold-out-tag">${statusText}</span>` : statusText}</td>
           <td class="action-cell"></td>
         `;
+
         if (canDelete) {
           const delBtn = document.createElement('button');
           delBtn.type = 'button';
