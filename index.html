@@ -295,10 +295,29 @@
     }
     button.btn-primary:hover { background: var(--primary-hover); }
     button:disabled { background: #94a3b8; cursor: not-allowed; opacity: 0.75; }
-    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+
+    /* 1. 標題列凍結 + 捲動容器 */
+    .table-wrap {
+      position: relative;
+      max-height: 65vh;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+    }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; background: #fff; }
     th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-    th { background: #f8fafc; font-weight: 700; color: #334155; }
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: #f8fafc;
+      font-weight: 700;
+      color: #334155;
+      box-shadow: inset 0 -2px 0 var(--border);
+    }
+    tbody tr { background: #fff; }
+    tbody tr.group-alt-bg { background: #f8fafc; }
     tbody tr:hover { background: #f1f5f9; }
     .empty-row { text-align: center !important; color: var(--muted); padding: 20px !important; }
     .filter-group { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
@@ -307,7 +326,22 @@
     .sold-out-tag { display: inline-block; color: var(--danger); font-weight: 700; }
     .defect-val { color: var(--danger); font-weight: 700; }
     .group-divider td { border-top: 2px solid #94a3b8; }
-    .group-alt-bg { background: #f8fafc; }
+
+    /* 2. 置底同步橫向捲軸（隨時出現在畫面底部） */
+    .io-bottom-scrollbar {
+      position: sticky;
+      bottom: 0;
+      z-index: 6;
+      overflow-x: auto;
+      overflow-y: hidden;
+      height: 16px;
+      background: rgba(248, 250, 252, 0.96);
+      border-top: 1px solid var(--border);
+      backdrop-filter: blur(4px);
+    }
+    .io-bottom-scrollbar-inner {
+      height: 1px;
+    }
 
     /* 自訂匯出彈窗 */
     .modal-backdrop {
@@ -556,7 +590,7 @@
         </div>
       </div>
 
-      <div class="table-wrap">
+      <div class="table-wrap" id="ioTableWrap">
         <table>
           <thead>
             <tr>
@@ -675,8 +709,60 @@
     let cloudRecords = [];
     let isSubmittingPurchase = false;
     let isSubmittingPacking = false;
+    let syncIoTableScrollbar = null;
 
-    window.addEventListener('DOMContentLoaded', () => { setGasUrl(getGasUrl()); });
+    function setupStickyHorizontalScroll(wrap) {
+      if (!wrap) return null;
+      if (wrap._syncScrollbar) {
+        wrap._syncScrollbar();
+        return wrap._syncScrollbar;
+      }
+
+      const bar = document.createElement('div');
+      bar.className = 'io-bottom-scrollbar';
+      const inner = document.createElement('div');
+      inner.className = 'io-bottom-scrollbar-inner';
+      bar.appendChild(inner);
+      wrap.appendChild(bar);
+
+      let syncing = false;
+
+      function syncSizes() {
+        const table = wrap.querySelector('table');
+        if (!table) return;
+        const needBar = table.scrollWidth > wrap.clientWidth + 1;
+        bar.style.display = needBar ? 'block' : 'none';
+        inner.style.width = table.scrollWidth + 'px';
+        bar.scrollLeft = wrap.scrollLeft;
+      }
+
+      bar.addEventListener('scroll', () => {
+        if (syncing) return;
+        syncing = true;
+        wrap.scrollLeft = bar.scrollLeft;
+        syncing = false;
+      });
+
+      wrap.addEventListener('scroll', () => {
+        if (syncing) return;
+        syncing = true;
+        bar.scrollLeft = wrap.scrollLeft;
+        syncing = false;
+      });
+
+      window.addEventListener('resize', syncSizes);
+      const observer = new MutationObserver(() => requestAnimationFrame(syncSizes));
+      observer.observe(wrap.querySelector('tbody') || wrap, { childList: true, subtree: true });
+
+      wrap._syncScrollbar = syncSizes;
+      requestAnimationFrame(syncSizes);
+      return syncSizes;
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      setGasUrl(getGasUrl());
+      syncIoTableScrollbar = setupStickyHorizontalScroll(document.getElementById('ioTableWrap'));
+    });
 
     function getRoleMeta() {
       const role = currentUser && currentUser.role ? currentUser.role : 'packing_only';
@@ -763,6 +849,7 @@
         refreshRemainingPreview();
         renderLiveStockTwoCol();
         renderIoTable();
+        if (syncIoTableScrollbar) requestAnimationFrame(syncIoTableScrollbar);
       } catch (err) {
         alert('連線雲端失敗：' + err.message);
       } finally {
@@ -952,7 +1039,6 @@
         return;
       }
 
-      // 1. 依紀錄日期篩選區間
       const filteredRecords = cloudRecords.filter(r => {
         const recDate = formatDateYMD(r.date);
         if (startDate && (!recDate || recDate < startDate)) return false;
@@ -965,7 +1051,6 @@
         return;
       }
 
-      // 彙整各批次的進貨日期與進貨件數（參考全部紀錄以保留跨日批次資訊）
       const batchMetaMap = new Map();
       cloudRecords.forEach(r => {
         const key = getBatchGroupKey(r);
@@ -980,7 +1065,6 @@
         }
       });
 
-      // 2. 依廠商分組（不同廠商分開計算）
       const vendorMap = new Map();
       filteredRecords.forEach(r => {
         const vendor = String(r.vendor || '未分類廠商').trim() || '未分類廠商';
@@ -1069,7 +1153,6 @@
           };
         });
 
-        // 廠商分頁下方加入「廠商合計」與「各規格小計」
         detailRows.push({});
         detailRows.push({
           '廠商': vendorName,
@@ -1116,7 +1199,6 @@
         });
       });
 
-      // 3. 建立「各廠商彙總」並置於第一頁
       const grandPurchase = vendorSummaryRows.reduce((acc, r) => acc + r['進貨總件數'], 0);
       const grandUse = vendorSummaryRows.reduce((acc, r) => acc + r['使用總數量'], 0);
       const grandFinished = vendorSummaryRows.reduce((acc, r) => acc + r['完成品總數'], 0);
@@ -1553,6 +1635,7 @@
 
       if (filtered.length === 0) {
         tbody.innerHTML = '<tr><td colspan="12" class="empty-row">尚無紀錄，請先於上方「進貨區」或「包裝領用區」儲存資料</td></tr>';
+        if (syncIoTableScrollbar) requestAnimationFrame(syncIoTableScrollbar);
         return;
       }
 
@@ -1617,6 +1700,8 @@
         }
         tbody.appendChild(tr);
       });
+
+      if (syncIoTableScrollbar) requestAnimationFrame(syncIoTableScrollbar);
     }
   </script>
 </body>
