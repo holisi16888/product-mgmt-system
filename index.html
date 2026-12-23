@@ -300,7 +300,7 @@
     button.btn-primary:hover { background: var(--primary-hover); }
     button:disabled { background: #94a3b8; cursor: not-allowed; opacity: 0.75; }
 
-    /* 標題列凍結 + 隱藏表格原生橫軸（由底部固定滑桿同步） */
+    /* 隱藏表格原生橫軸（由底部固定滑桿與頂部浮動表頭同步） */
     .table-wrap {
       position: relative;
       overflow-x: auto;
@@ -317,13 +317,10 @@
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; background: #fff; }
     th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
     thead th {
-      position: sticky;
-      top: 0;
-      z-index: 20;
       background: #f8fafc;
       font-weight: 700;
       color: #334155;
-      box-shadow: inset 0 -2px 0 var(--border), 0 2px 4px rgba(15, 23, 42, 0.06);
+      box-shadow: inset 0 -2px 0 var(--border);
     }
     tbody tr { background: #fff; }
     tbody tr.group-alt-bg { background: #f8fafc; }
@@ -335,6 +332,44 @@
     .sold-out-tag { display: inline-block; color: var(--danger); font-weight: 700; }
     .defect-val { color: var(--danger); font-weight: 700; }
     .group-divider td { border-top: 2px solid #94a3b8; }
+
+    /* 浮動凍結表頭：隨整頁捲動出現，並與底部滑桿、表格橫向捲動同步 */
+    .floating-table-header {
+      display: none;
+      position: fixed;
+      top: 0;
+      z-index: 850;
+      overflow: hidden;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 0 0 8px 8px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .floating-table-header::-webkit-scrollbar {
+      display: none;
+    }
+    .floating-table-header.visible {
+      display: block;
+    }
+    .floating-table-header table {
+      width: auto;
+      table-layout: fixed;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      background: #f8fafc;
+      margin: 0;
+    }
+    .floating-table-header th {
+      text-align: left;
+      padding: 11px 12px;
+      white-space: nowrap;
+      font-weight: 700;
+      color: #334155;
+      background: #f8fafc;
+      border-bottom: 2px solid var(--border);
+    }
 
     /* 固定在畫面底部的同步橫移滑桿 */
     .bottom-scrollbar {
@@ -629,6 +664,13 @@
     </section>
   </div>
 
+  <!-- 向下捲動時凍結在畫面頂端的同步表頭 -->
+  <div class="floating-table-header" id="floatingIoHeader" aria-hidden="true">
+    <table id="floatingIoTable">
+      <thead><tr id="floatingIoHeaderRow"></tr></thead>
+    </table>
+  </div>
+
   <!-- 固定在畫面底部的同步橫移滑桿 -->
   <div class="bottom-scrollbar" id="bottomScrollbar" aria-label="記錄進出貨橫向捲動">
     <div class="bottom-scrollbar-inner" id="bottomScrollbarInner"></div>
@@ -728,61 +770,121 @@
     let isSubmittingPurchase = false;
     let isSubmittingPacking = false;
 
-    /* 底部固定橫移滑桿同步控制 */
+    /* 底部固定橫移滑桿 + 頂部凍結表頭同步控制 */
     const bottomScrollbarController = (() => {
       let syncing = false;
+      let headerBuilt = false;
 
       function getElements() {
         const wrap = document.getElementById('ioTableWrap');
         const table = document.getElementById('ioTable');
         const bar = document.getElementById('bottomScrollbar');
         const inner = document.getElementById('bottomScrollbarInner');
+        const floatWrap = document.getElementById('floatingIoHeader');
+        const floatTable = document.getElementById('floatingIoTable');
+        const floatRow = document.getElementById('floatingIoHeaderRow');
         const app = document.getElementById('appContainer');
-        if (!wrap || !table || !bar || !inner || !app) return null;
-        return { wrap, table, bar, inner, app };
+        if (!wrap || !table || !bar || !inner || !floatWrap || !floatTable || !floatRow || !app) return null;
+        return { wrap, table, bar, inner, floatWrap, floatTable, floatRow, app };
+      }
+
+      function ensureHeaderClone(table, floatRow) {
+        if (headerBuilt && floatRow.children.length > 0) return;
+        const sourceThs = table.querySelectorAll('thead th');
+        floatRow.innerHTML = '';
+        sourceThs.forEach(th => {
+          const clone = document.createElement('th');
+          clone.textContent = th.textContent;
+          floatRow.appendChild(clone);
+        });
+        headerBuilt = true;
+      }
+
+      function syncColumnWidths(table, floatTable, floatRow) {
+        const sourceThs = table.querySelectorAll('thead th');
+        const targetThs = floatRow.querySelectorAll('th');
+        if (sourceThs.length !== targetThs.length) {
+          headerBuilt = false;
+          ensureHeaderClone(table, floatRow);
+        }
+        const freshTargets = floatRow.querySelectorAll('th');
+        let totalWidth = 0;
+        sourceThs.forEach((th, idx) => {
+          const w = th.getBoundingClientRect().width;
+          freshTargets[idx].style.width = `${w}px`;
+          freshTargets[idx].style.minWidth = `${w}px`;
+          freshTargets[idx].style.maxWidth = `${w}px`;
+          totalWidth += w;
+        });
+        floatTable.style.width = `${totalWidth}px`;
       }
 
       function sync() {
         const els = getElements();
         if (!els) return;
-        const { wrap, table, bar, inner, app } = els;
+        const { wrap, table, bar, inner, floatWrap, floatTable, floatRow, app } = els;
 
         if (!currentUser || app.style.display === 'none') {
           bar.classList.remove('visible');
+          floatWrap.classList.remove('visible');
           return;
         }
 
+        ensureHeaderClone(table, floatRow);
+
         const rect = wrap.getBoundingClientRect();
+        const thead = table.querySelector('thead');
+        const theadRect = thead ? thead.getBoundingClientRect() : rect;
         const tableWidth = table.scrollWidth;
         const wrapWidth = wrap.clientWidth;
         const hasOverflow = tableWidth > wrapWidth + 1;
-        const inViewport = rect.top < window.innerHeight && rect.bottom > 70;
 
+        const left = Math.max(0, rect.left);
+        const width = Math.max(0, rect.width);
+
+        // 1. 底部同步橫移滑桿
+        const inViewport = rect.top < window.innerHeight && rect.bottom > 70;
         inner.style.width = `${tableWidth}px`;
-        bar.style.left = `${Math.max(0, rect.left)}px`;
-        bar.style.width = `${Math.max(0, rect.width)}px`;
+        bar.style.left = `${left}px`;
+        bar.style.width = `${width}px`;
 
         if (hasOverflow && inViewport) {
           bar.classList.add('visible');
-          if (!syncing) {
-            syncing = true;
-            bar.scrollLeft = wrap.scrollLeft;
-            syncing = false;
-          }
         } else {
           bar.classList.remove('visible');
+        }
+
+        // 2. 頂部凍結表頭（當原本表頭捲出上方，但表格底部仍在畫面內時顯示）
+        const shouldFreezeTop = theadRect.top < 0 && rect.bottom > theadRect.height + 24;
+        if (shouldFreezeTop) {
+          syncColumnWidths(table, floatTable, floatRow);
+          floatWrap.style.left = `${left}px`;
+          floatWrap.style.width = `${width}px`;
+          floatWrap.style.top = '0px';
+          floatWrap.classList.add('visible');
+          floatWrap.scrollLeft = wrap.scrollLeft;
+        } else {
+          floatWrap.classList.remove('visible');
+        }
+
+        if (!syncing) {
+          syncing = true;
+          bar.scrollLeft = wrap.scrollLeft;
+          floatWrap.scrollLeft = wrap.scrollLeft;
+          syncing = false;
         }
       }
 
       function init() {
         const els = getElements();
         if (!els) return;
-        const { wrap, bar } = els;
+        const { wrap, bar, floatWrap } = els;
 
         wrap.addEventListener('scroll', () => {
           if (syncing) return;
           syncing = true;
           bar.scrollLeft = wrap.scrollLeft;
+          floatWrap.scrollLeft = wrap.scrollLeft;
           syncing = false;
         }, { passive: true });
 
@@ -790,6 +892,7 @@
           if (syncing) return;
           syncing = true;
           wrap.scrollLeft = bar.scrollLeft;
+          floatWrap.scrollLeft = bar.scrollLeft;
           syncing = false;
         }, { passive: true });
 
