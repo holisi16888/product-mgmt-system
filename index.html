@@ -308,6 +308,33 @@
     .defect-val { color: var(--danger); font-weight: 700; }
     .group-divider td { border-top: 2px solid #94a3b8; }
     .group-alt-bg { background: #f8fafc; }
+
+    /* 自訂匯出彈窗 */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      z-index: 9999;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 400px;
+      padding: 22px 24px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+    }
+    .modal-card h3 { margin: 0 0 6px 0; font-size: 1.15rem; }
+    .modal-field { display: flex; flex-direction: column; margin-bottom: 12px; }
+    .modal-presets { display: flex; gap: 8px; margin-bottom: 14px; }
+    .modal-presets button { flex: 1; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
   </style>
 </head>
 <body>
@@ -355,7 +382,7 @@
         <button type="button" class="btn-action" id="syncBtn" onclick="reloadCloudData()">⬇️ 下載資料</button>
         <button type="button" class="btn-action" id="exportJsonBtn" onclick="exportBackupJson()">匯出備份 JSON</button>
         <button type="button" class="btn-action" id="importJsonBtn" onclick="triggerImportJson()">匯入 JSON</button>
-        <button type="button" class="btn-excel" id="exportExcelBtn" onclick="exportExcelReport()">📊 匯出 Excel 報表</button>
+        <button type="button" class="btn-excel" id="exportExcelBtn" onclick="openExportModal()">📊 匯出 Excel 報表</button>
         <input type="file" id="importJsonInput" accept="application/json,.json" style="display:none;" onchange="handleImportJson(event)">
       </div>
     </div>
@@ -555,6 +582,30 @@
     </section>
   </div>
 
+  <!-- 匯出 Excel 日期區間彈窗 -->
+  <div class="modal-backdrop" id="exportModal" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+    <div class="modal-card">
+      <h3 id="exportModalTitle">📊 匯出 Excel 報表</h3>
+      <p class="status-note" style="margin-bottom:14px;">依紀錄日期篩選，並為每間廠商建立獨立工作表與彙總總表。</p>
+      <div class="modal-field">
+        <label for="exportStartDate">開始日期</label>
+        <input type="date" id="exportStartDate">
+      </div>
+      <div class="modal-field">
+        <label for="exportEndDate">結束日期</label>
+        <input type="date" id="exportEndDate">
+      </div>
+      <div class="modal-presets">
+        <button type="button" class="btn-action" onclick="setExportDatePreset('month')">本月</button>
+        <button type="button" class="btn-action" onclick="setExportDatePreset('all')">全部日期</button>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-action" onclick="closeExportModal()">取消</button>
+        <button type="button" class="btn-excel" onclick="confirmExportExcelReport()">確認匯出</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/你的部署ID/exec';
     const STORAGE_GAS_URL_KEY = 'product_mgmt_gas_url_v1';
@@ -565,7 +616,8 @@
 
     function formatDateYMD(val) {
       if (!val) return '';
-      if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) return val.trim();
+      const raw = String(val).trim().replace(/\//g, '-');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
       const d = new Date(val);
       if (isNaN(d.getTime())) return String(val);
       const y = d.getFullYear();
@@ -829,7 +881,7 @@
       }
     }
 
-    function exportExcelReport() {
+    function openExportModal() {
       if (!isAdminUser()) {
         alert('權限不足：僅限管理者可匯出 Excel 報表！');
         return;
@@ -842,18 +894,83 @@
         alert('目前沒有進出貨紀錄可供匯出！');
         return;
       }
+      setExportDatePreset('month');
+      document.getElementById('exportModal').classList.add('open');
+    }
 
-      // 彙整各批次的「進貨日期」與「進貨件數」，讓領用紀錄也能依所屬批次排序
+    function closeExportModal() {
+      document.getElementById('exportModal').classList.remove('open');
+    }
+
+    function setExportDatePreset(mode) {
+      const startEl = document.getElementById('exportStartDate');
+      const endEl = document.getElementById('exportEndDate');
+      if (mode === 'month') {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
+        startEl.value = `${y}-${m}-01`;
+        endEl.value = `${y}-${m}-${String(lastDay).padStart(2, '0')}`;
+      } else {
+        startEl.value = '';
+        endEl.value = '';
+      }
+    }
+
+    function sanitizeSheetName(name, usedNames) {
+      const cleaned = String(name || '未分類廠商')
+        .replace(/[:\\\/\?\*\[\]]/g, '_')
+        .trim() || '未分類廠商';
+      let base = cleaned.slice(0, 31);
+      if (!usedNames.has(base)) {
+        usedNames.add(base);
+        return base;
+      }
+      let idx = 2;
+      while (true) {
+        const suffix = `_${idx}`;
+        const candidate = `${cleaned.slice(0, 31 - suffix.length)}${suffix}`;
+        if (!usedNames.has(candidate)) {
+          usedNames.add(candidate);
+          return candidate;
+        }
+        idx += 1;
+      }
+    }
+
+    function confirmExportExcelReport() {
+      if (!isAdminUser()) {
+        alert('權限不足：僅限管理者可匯出 Excel 報表！');
+        return;
+      }
+      const startDate = formatDateYMD(document.getElementById('exportStartDate').value);
+      const endDate = formatDateYMD(document.getElementById('exportEndDate').value);
+
+      if (startDate && endDate && startDate > endDate) {
+        alert('開始日期不可晚於結束日期！');
+        return;
+      }
+
+      // 1. 依紀錄日期篩選區間
+      const filteredRecords = cloudRecords.filter(r => {
+        const recDate = formatDateYMD(r.date);
+        if (startDate && (!recDate || recDate < startDate)) return false;
+        if (endDate && (!recDate || recDate > endDate)) return false;
+        return true;
+      });
+
+      if (filteredRecords.length === 0) {
+        alert('所選日期區間內沒有進出貨紀錄可供匯出！');
+        return;
+      }
+
+      // 彙整各批次的進貨日期與進貨件數（參考全部紀錄以保留跨日批次資訊）
       const batchMetaMap = new Map();
       cloudRecords.forEach(r => {
         const key = getBatchGroupKey(r);
         if (!batchMetaMap.has(key)) {
-          batchMetaMap.set(key, {
-            vendor: String(r.vendor || '').trim(),
-            spec: String(r.spec || '').trim(),
-            purchaseDate: '',
-            purchaseQty: 0
-          });
+          batchMetaMap.set(key, { purchaseDate: '', purchaseQty: 0 });
         }
         const meta = batchMetaMap.get(key);
         if (r.category === '進貨') {
@@ -863,111 +980,169 @@
         }
       });
 
-      // 依：廠商 -> 進貨日期 -> 規格 -> 件數 排序
-      const sortedRecords = [...cloudRecords].sort((a, b) => {
-        const vendorA = String(a.vendor || '').trim();
-        const vendorB = String(b.vendor || '').trim();
-        const vendorCmp = vendorA.localeCompare(vendorB, 'zh-Hant', { numeric: true });
-        if (vendorCmp !== 0) return vendorCmp;
-
-        const metaA = batchMetaMap.get(getBatchGroupKey(a)) || {};
-        const metaB = batchMetaMap.get(getBatchGroupKey(b)) || {};
-
-        const dateA = metaA.purchaseDate || formatDateYMD(a.date);
-        const dateB = metaB.purchaseDate || formatDateYMD(b.date);
-        if (dateA !== dateB) return dateA.localeCompare(dateB);
-
-        const specA = String(a.spec || '').trim();
-        const specB = String(b.spec || '').trim();
-        const specCmp = specA.localeCompare(specB, 'zh-Hant', { numeric: true });
-        if (specCmp !== 0) return specCmp;
-
-        const qtyA = metaA.purchaseQty || Number(a.purchaseQty) || 0;
-        const qtyB = metaB.purchaseQty || Number(b.purchaseQty) || 0;
-        if (qtyA !== qtyB) return qtyA - qtyB;
-
-        const recDateA = formatDateYMD(a.date);
-        const recDateB = formatDateYMD(b.date);
-        if (recDateA !== recDateB) return recDateA.localeCompare(recDateB);
-        return (a.category === '進貨' ? 0 : 1) - (b.category === '進貨' ? 0 : 1);
-      });
-
-      // 加總各尺寸（規格）完成品與不良品數量
-      const specSummaryMap = new Map();
-      const detailRows = sortedRecords.map(r => {
-        const meta = batchMetaMap.get(getBatchGroupKey(r)) || {};
-        const spec = String(r.spec || '未分類').trim() || '未分類';
-        const useNum = Number(r.useQty);
-        const finishedNum = (r.finishedQty !== '-' && r.finishedQty !== '' && r.finishedQty !== undefined) ? (Number(r.finishedQty) || 0) : 0;
-        const computedDefect = calculateDefectQty(r.useQty, r.spec, r.finishedQty);
-        const defectNum = computedDefect !== '-' ? Number(computedDefect) : 0;
-
-        if (!specSummaryMap.has(spec)) {
-          specSummaryMap.set(spec, {
-            規格: spec,
-            總進貨件數: 0,
-            總使用件數: 0,
-            總完成品數: 0,
-            總不良品數: 0
-          });
-        }
-        const sumRow = specSummaryMap.get(spec);
-        if (r.category === '進貨') sumRow.總進貨件數 += Number(r.purchaseQty) || 0;
-        if (Number.isFinite(useNum) && useNum > 0) sumRow.總使用件數 += useNum;
-        if (r.category === '包裝領用') {
-          sumRow.總完成品數 += finishedNum;
-          sumRow.總不良品數 += defectNum;
-        }
-
-        return {
-          '廠商': r.vendor || '',
-          '進貨日期': meta.purchaseDate || formatDateYMD(r.date),
-          '紀錄日期': formatDateYMD(r.date),
-          '類別': r.category || '',
-          '商品名稱': r.product || '',
-          '規格': spec,
-          '編號(板號)': r.code || '',
-          '進貨件數': r.category === '進貨' ? (Number(r.purchaseQty) || 0) : '',
-          '使用數量': (Number.isFinite(useNum) && useNum > 0) ? useNum : '',
-          '完成品': r.category === '包裝領用' ? finishedNum : '',
-          '不良品': r.category === '包裝領用' ? defectNum : '',
-          '進貨者': r.operator || r.receiver || '-'
-        };
-      });
-
-      const summaryRows = Array.from(specSummaryMap.values())
-        .sort((a, b) => a.規格.localeCompare(b.規格, 'zh-Hant', { numeric: true }))
-        .map(item => {
-          const totalOut = item.總完成品數 + item.總不良品數;
-          return {
-            ...item,
-            良率: totalOut > 0 ? `${((item.總完成品數 / totalOut) * 100).toFixed(1)}%` : '-'
-          };
-        });
-
-      // 在明細表下方附加各尺寸加總列
-      detailRows.push({});
-      detailRows.push({ '廠商': '【各尺寸完成品與不良品加總】' });
-      summaryRows.forEach(s => {
-        detailRows.push({
-          '廠商': '合計',
-          '規格': s.規格,
-          '進貨件數': s.總進貨件數,
-          '使用數量': s.總使用件數,
-          '完成品': s.總完成品數,
-          '不良品': s.總不良品數,
-          '進貨者': `良率 ${s.良率}`
-        });
+      // 2. 依廠商分組（不同廠商分開計算）
+      const vendorMap = new Map();
+      filteredRecords.forEach(r => {
+        const vendor = String(r.vendor || '未分類廠商').trim() || '未分類廠商';
+        if (!vendorMap.has(vendor)) vendorMap.set(vendor, []);
+        vendorMap.get(vendor).push(r);
       });
 
       const wb = XLSX.utils.book_new();
-      const wsDetail = XLSX.utils.json_to_sheet(detailRows);
-      const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
-      XLSX.utils.book_append_sheet(wb, wsDetail, '進出貨報表');
-      XLSX.utils.book_append_sheet(wb, wsSummary, '各尺寸加總');
+      const usedSheetNames = new Set(['各廠商彙總']);
+      const vendorSummaryRows = [];
 
-      const today = new Date().toISOString().slice(0, 10);
-      XLSX.writeFile(wb, `進出貨報表_${today}.xlsx`);
+      const sortedVendors = Array.from(vendorMap.keys())
+        .sort((a, b) => a.localeCompare(b, 'zh-Hant', { numeric: true }));
+
+      sortedVendors.forEach(vendorName => {
+        const rows = [...vendorMap.get(vendorName)].sort((a, b) => {
+          const metaA = batchMetaMap.get(getBatchGroupKey(a)) || {};
+          const metaB = batchMetaMap.get(getBatchGroupKey(b)) || {};
+
+          const dateA = metaA.purchaseDate || formatDateYMD(a.date);
+          const dateB = metaB.purchaseDate || formatDateYMD(b.date);
+          if (dateA !== dateB) return dateA.localeCompare(dateB);
+
+          const specA = String(a.spec || '').trim();
+          const specB = String(b.spec || '').trim();
+          const specCmp = specA.localeCompare(specB, 'zh-Hant', { numeric: true });
+          if (specCmp !== 0) return specCmp;
+
+          const codeA = String(a.code || '').trim();
+          const codeB = String(b.code || '').trim();
+          const codeCmp = codeA.localeCompare(codeB, 'zh-Hant', { numeric: true });
+          if (codeCmp !== 0) return codeCmp;
+
+          const recDateA = formatDateYMD(a.date);
+          const recDateB = formatDateYMD(b.date);
+          if (recDateA !== recDateB) return recDateA.localeCompare(recDateB);
+          return (a.category === '進貨' ? 0 : 1) - (b.category === '進貨' ? 0 : 1);
+        });
+
+        let totalPurchaseQty = 0;
+        let totalUseQty = 0;
+        let totalFinishedQty = 0;
+        let totalDefectQty = 0;
+
+        const specSubtotalMap = new Map();
+
+        const detailRows = rows.map(r => {
+          const meta = batchMetaMap.get(getBatchGroupKey(r)) || {};
+          const spec = String(r.spec || '未分類').trim() || '未分類';
+          const pQty = r.category === '進貨' ? (Number(r.purchaseQty) || 0) : 0;
+          const uNum = Number(r.useQty);
+          const uQty = (Number.isFinite(uNum) && uNum > 0) ? uNum : 0;
+          const fQty = (r.category === '包裝領用' && r.finishedQty !== '-' && r.finishedQty !== '' && r.finishedQty !== undefined)
+            ? (Number(r.finishedQty) || 0)
+            : 0;
+          const computedDefect = calculateDefectQty(r.useQty, r.spec, r.finishedQty);
+          const dQty = (r.category === '包裝領用' && computedDefect !== '-') ? Number(computedDefect) : 0;
+
+          totalPurchaseQty += pQty;
+          totalUseQty += uQty;
+          totalFinishedQty += fQty;
+          totalDefectQty += dQty;
+
+          if (!specSubtotalMap.has(spec)) {
+            specSubtotalMap.set(spec, { 規格: spec, 進貨件數: 0, 使用數量: 0, 完成品: 0, 不良品: 0 });
+          }
+          const sub = specSubtotalMap.get(spec);
+          sub.進貨件數 += pQty;
+          sub.使用數量 += uQty;
+          sub.完成品 += fQty;
+          sub.不良品 += dQty;
+
+          return {
+            '廠商': vendorName,
+            '進貨日期': meta.purchaseDate || formatDateYMD(r.date),
+            '紀錄日期': formatDateYMD(r.date),
+            '類別': r.category || '',
+            '商品名稱': r.product || '',
+            '規格': spec,
+            '編號(板號)': r.code || '',
+            '進貨件數': r.category === '進貨' ? pQty : '',
+            '使用數量': uQty > 0 ? uQty : '',
+            '完成品': r.category === '包裝領用' ? fQty : '',
+            '不良品': r.category === '包裝領用' ? dQty : '',
+            '進貨者': r.operator || r.receiver || '-'
+          };
+        });
+
+        // 廠商分頁下方加入「廠商合計」與「各規格小計」
+        detailRows.push({});
+        detailRows.push({
+          '廠商': vendorName,
+          '類別': '廠商合計',
+          '進貨件數': totalPurchaseQty,
+          '使用數量': totalUseQty,
+          '完成品': totalFinishedQty,
+          '不良品': totalDefectQty,
+          '進貨者': `區間結餘：${totalPurchaseQty - totalUseQty}`
+        });
+
+        Array.from(specSubtotalMap.values())
+          .sort((a, b) => a.規格.localeCompare(b.規格, 'zh-Hant', { numeric: true }))
+          .forEach(s => {
+            const outTotal = s.完成品 + s.不良品;
+            const yieldRate = outTotal > 0 ? `${((s.完成品 / outTotal) * 100).toFixed(1)}%` : '-';
+            detailRows.push({
+              '廠商': vendorName,
+              '類別': '規格小計',
+              '規格': s.規格,
+              '進貨件數': s.進貨件數,
+              '使用數量': s.使用數量,
+              '完成品': s.完成品,
+              '不良品': s.不良品,
+              '進貨者': `良率 ${yieldRate}`
+            });
+          });
+
+        const sheetName = sanitizeSheetName(vendorName, usedSheetNames);
+        const wsVendor = XLSX.utils.json_to_sheet(detailRows);
+        XLSX.utils.book_append_sheet(wb, wsVendor, sheetName);
+
+        const totalOut = totalFinishedQty + totalDefectQty;
+        vendorSummaryRows.push({
+          '廠商名稱': vendorName,
+          '工作表分頁': sheetName,
+          '進貨總件數': totalPurchaseQty,
+          '使用總數量': totalUseQty,
+          '區間結餘(進-用)': totalPurchaseQty - totalUseQty,
+          '完成品總數': totalFinishedQty,
+          '不良品總數': totalDefectQty,
+          '良率': totalOut > 0 ? `${((totalFinishedQty / totalOut) * 100).toFixed(1)}%` : '-',
+          '紀錄筆數': rows.length
+        });
+      });
+
+      // 3. 建立「各廠商彙總」並置於第一頁
+      const grandPurchase = vendorSummaryRows.reduce((acc, r) => acc + r['進貨總件數'], 0);
+      const grandUse = vendorSummaryRows.reduce((acc, r) => acc + r['使用總數量'], 0);
+      const grandFinished = vendorSummaryRows.reduce((acc, r) => acc + r['完成品總數'], 0);
+      const grandDefect = vendorSummaryRows.reduce((acc, r) => acc + r['不良品總數'], 0);
+      const grandOut = grandFinished + grandDefect;
+      vendorSummaryRows.push({
+        '廠商名稱': '全廠商合計',
+        '工作表分頁': '-',
+        '進貨總件數': grandPurchase,
+        '使用總數量': grandUse,
+        '區間結餘(進-用)': grandPurchase - grandUse,
+        '完成品總數': grandFinished,
+        '不良品總數': grandDefect,
+        '良率': grandOut > 0 ? `${((grandFinished / grandOut) * 100).toFixed(1)}%` : '-',
+        '紀錄筆數': filteredRecords.length
+      });
+
+      const wsSummary = XLSX.utils.json_to_sheet(vendorSummaryRows);
+      XLSX.utils.book_append_sheet(wb, wsSummary, '各廠商彙總');
+      wb.SheetNames.unshift(wb.SheetNames.pop());
+
+      const rangeLabel = (startDate || endDate)
+        ? `${startDate || '起'}_至_${endDate || '今'}`
+        : '全部日期';
+      XLSX.writeFile(wb, `進出貨報表_分廠商_${rangeLabel}.xlsx`);
+      closeExportModal();
     }
 
     function logoutUser() {
