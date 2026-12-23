@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>商品製造管理系統（雲端版）</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
   <style>
     :root {
       --primary: #2563eb;
@@ -98,6 +99,17 @@
       cursor: pointer;
     }
     .btn-action:hover { background: #e2e8f0; }
+    .btn-excel {
+      background: #1d4ed8;
+      color: #fff;
+      border: none;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-excel:hover { background: #1e40af; }
     .btn-upload {
       background: #059669;
       color: #fff;
@@ -341,8 +353,9 @@
       <div class="filter-group">
         <button type="button" class="btn-upload" id="uploadCloudBtn" onclick="uploadFullToCloud()">☁️ 上傳雲端</button>
         <button type="button" class="btn-action" id="syncBtn" onclick="reloadCloudData()">⬇️ 下載資料</button>
-        <button type="button" class="btn-action" onclick="exportBackupJson()">匯出備份 JSON</button>
-        <button type="button" class="btn-action" onclick="triggerImportJson()">匯入 JSON</button>
+        <button type="button" class="btn-action" id="exportJsonBtn" onclick="exportBackupJson()">匯出備份 JSON</button>
+        <button type="button" class="btn-action" id="importJsonBtn" onclick="triggerImportJson()">匯入 JSON</button>
+        <button type="button" class="btn-excel" id="exportExcelBtn" onclick="exportExcelReport()">📊 匯出 Excel 報表</button>
         <input type="file" id="importJsonInput" accept="application/json,.json" style="display:none;" onchange="handleImportJson(event)">
       </div>
     </div>
@@ -529,12 +542,13 @@
               <th>使用數量</th>
               <th>成品</th>
               <th>不良品</th>
+              <th>進貨者</th>
               <th>狀態 / 備註</th>
               <th id="thAction">操作</th>
             </tr>
           </thead>
           <tbody id="ioTableBody">
-            <tr><td colspan="11" class="empty-row">尚無紀錄，請先於上方「進貨區」或「包裝領用區」儲存資料</td></tr>
+            <tr><td colspan="12" class="empty-row">尚無紀錄，請先於上方「進貨區」或「包裝領用區」儲存資料</td></tr>
           </tbody>
         </table>
       </div>
@@ -544,6 +558,10 @@
   <script>
     const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/你的部署ID/exec';
     const STORAGE_GAS_URL_KEY = 'product_mgmt_gas_url_v1';
+
+    function isAdminUser() {
+      return Boolean(currentUser && currentUser.role === 'admin');
+    }
 
     function formatDateYMD(val) {
       if (!val) return '';
@@ -593,9 +611,9 @@
     }
 
     const ROLE_CONFIG = {
-      admin: { label: '全部權限組', desc: '可編輯進貨、新增廠商、包裝領用與刪除紀錄', canPurchaseVendor: true, canPacking: true, canDelete: true },
-      purchase_vendor: { label: '進貨與廠商組', desc: '只能編輯「進貨區」與「新增廠商與品項資料」（包裝領用與刪除已鎖定）', canPurchaseVendor: true, canPacking: false, canDelete: false },
-      packing_only: { label: '包裝領用組', desc: '只能編輯「包裝領用區」（進貨區、新增廠商與刪除已鎖定）', canPurchaseVendor: false, canPacking: true, canDelete: false }
+      admin: { label: '全部權限組', desc: '可編輯進貨、新增廠商、包裝領用、刪除紀錄、備份匯出/匯入與報表匯出', canPurchaseVendor: true, canPacking: true, canDelete: true },
+      purchase_vendor: { label: '進貨與廠商組', desc: '只能編輯「進貨區」與「新增廠商與品項資料」（包裝領用、刪除、備份與報表已鎖定）', canPurchaseVendor: true, canPacking: false, canDelete: false },
+      packing_only: { label: '包裝領用組', desc: '只能編輯「包裝領用區」（進貨區、新增廠商、刪除、備份與報表已鎖定）', canPurchaseVendor: false, canPacking: true, canDelete: false }
     };
 
     const SPEC_MULTIPLIER = { 'L': 15, '2L': 12 };
@@ -733,7 +751,7 @@
 
     async function uploadFullToCloud() {
       if (!currentUser) return;
-      if (currentUser.role !== 'admin') { alert('整份覆蓋上傳雲端僅限管理員（全部權限組）操作！'); return; }
+      if (!isAdminUser()) { alert('整份覆蓋上傳雲端僅限管理員（全部權限組）操作！'); return; }
       const btn = document.getElementById('uploadCloudBtn');
       btn.disabled = true;
       btn.textContent = '上傳中...';
@@ -751,6 +769,10 @@
     }
 
     function exportBackupJson() {
+      if (!isAdminUser()) {
+        alert('權限不足：僅限管理者可匯出備份 JSON！');
+        return;
+      }
       const payload = { exportedAt: new Date().toISOString(), options: cloudOptions, records: cloudRecords };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -762,12 +784,22 @@
       URL.revokeObjectURL(url);
     }
 
-    function triggerImportJson() { document.getElementById('importJsonInput').click(); }
+    function triggerImportJson() {
+      if (!isAdminUser()) {
+        alert('權限不足：僅限管理者可匯入 JSON！');
+        return;
+      }
+      document.getElementById('importJsonInput').click();
+    }
 
     async function handleImportJson(event) {
       const file = event.target.files && event.target.files[0];
       event.target.value = '';
       if (!file) return;
+      if (!isAdminUser()) {
+        alert('權限不足：僅限管理者可匯入 JSON！');
+        return;
+      }
       try {
         const text = await file.text();
         const parsed = JSON.parse(text);
@@ -786,7 +818,7 @@
         refreshRemainingPreview();
         renderLiveStockTwoCol();
         renderIoTable();
-        if (currentUser && currentUser.role === 'admin' && confirm('是否立即將匯入的資料同步上傳到雲端試算表？')) {
+        if (isAdminUser() && confirm('是否立即將匯入的資料同步上傳到雲端試算表？')) {
           await uploadFullToCloud();
         } else {
           updateSyncBadge('已匯入（尚未同步至雲端）', true);
@@ -795,6 +827,147 @@
       } catch (err) {
         alert('JSON 匯入失敗：' + err.message);
       }
+    }
+
+    function exportExcelReport() {
+      if (!isAdminUser()) {
+        alert('權限不足：僅限管理者可匯出 Excel 報表！');
+        return;
+      }
+      if (typeof XLSX === 'undefined') {
+        alert('尚未載入 Excel 匯出套件（XLSX），請確認網路連線後重新整理頁面。');
+        return;
+      }
+      if (!Array.isArray(cloudRecords) || cloudRecords.length === 0) {
+        alert('目前沒有進出貨紀錄可供匯出！');
+        return;
+      }
+
+      // 彙整各批次的「進貨日期」與「進貨件數」，讓領用紀錄也能依所屬批次排序
+      const batchMetaMap = new Map();
+      cloudRecords.forEach(r => {
+        const key = getBatchGroupKey(r);
+        if (!batchMetaMap.has(key)) {
+          batchMetaMap.set(key, {
+            vendor: String(r.vendor || '').trim(),
+            spec: String(r.spec || '').trim(),
+            purchaseDate: '',
+            purchaseQty: 0
+          });
+        }
+        const meta = batchMetaMap.get(key);
+        if (r.category === '進貨') {
+          const d = formatDateYMD(r.date);
+          if (!meta.purchaseDate || (d && d < meta.purchaseDate)) meta.purchaseDate = d;
+          meta.purchaseQty += Number(r.purchaseQty) || 0;
+        }
+      });
+
+      // 依：廠商 -> 進貨日期 -> 規格 -> 件數 排序
+      const sortedRecords = [...cloudRecords].sort((a, b) => {
+        const vendorA = String(a.vendor || '').trim();
+        const vendorB = String(b.vendor || '').trim();
+        const vendorCmp = vendorA.localeCompare(vendorB, 'zh-Hant', { numeric: true });
+        if (vendorCmp !== 0) return vendorCmp;
+
+        const metaA = batchMetaMap.get(getBatchGroupKey(a)) || {};
+        const metaB = batchMetaMap.get(getBatchGroupKey(b)) || {};
+
+        const dateA = metaA.purchaseDate || formatDateYMD(a.date);
+        const dateB = metaB.purchaseDate || formatDateYMD(b.date);
+        if (dateA !== dateB) return dateA.localeCompare(dateB);
+
+        const specA = String(a.spec || '').trim();
+        const specB = String(b.spec || '').trim();
+        const specCmp = specA.localeCompare(specB, 'zh-Hant', { numeric: true });
+        if (specCmp !== 0) return specCmp;
+
+        const qtyA = metaA.purchaseQty || Number(a.purchaseQty) || 0;
+        const qtyB = metaB.purchaseQty || Number(b.purchaseQty) || 0;
+        if (qtyA !== qtyB) return qtyA - qtyB;
+
+        const recDateA = formatDateYMD(a.date);
+        const recDateB = formatDateYMD(b.date);
+        if (recDateA !== recDateB) return recDateA.localeCompare(recDateB);
+        return (a.category === '進貨' ? 0 : 1) - (b.category === '進貨' ? 0 : 1);
+      });
+
+      // 加總各尺寸（規格）完成品與不良品數量
+      const specSummaryMap = new Map();
+      const detailRows = sortedRecords.map(r => {
+        const meta = batchMetaMap.get(getBatchGroupKey(r)) || {};
+        const spec = String(r.spec || '未分類').trim() || '未分類';
+        const useNum = Number(r.useQty);
+        const finishedNum = (r.finishedQty !== '-' && r.finishedQty !== '' && r.finishedQty !== undefined) ? (Number(r.finishedQty) || 0) : 0;
+        const computedDefect = calculateDefectQty(r.useQty, r.spec, r.finishedQty);
+        const defectNum = computedDefect !== '-' ? Number(computedDefect) : 0;
+
+        if (!specSummaryMap.has(spec)) {
+          specSummaryMap.set(spec, {
+            規格: spec,
+            總進貨件數: 0,
+            總使用件數: 0,
+            總完成品數: 0,
+            總不良品數: 0
+          });
+        }
+        const sumRow = specSummaryMap.get(spec);
+        if (r.category === '進貨') sumRow.總進貨件數 += Number(r.purchaseQty) || 0;
+        if (Number.isFinite(useNum) && useNum > 0) sumRow.總使用件數 += useNum;
+        if (r.category === '包裝領用') {
+          sumRow.總完成品數 += finishedNum;
+          sumRow.總不良品數 += defectNum;
+        }
+
+        return {
+          '廠商': r.vendor || '',
+          '進貨日期': meta.purchaseDate || formatDateYMD(r.date),
+          '紀錄日期': formatDateYMD(r.date),
+          '類別': r.category || '',
+          '商品名稱': r.product || '',
+          '規格': spec,
+          '編號(板號)': r.code || '',
+          '進貨件數': r.category === '進貨' ? (Number(r.purchaseQty) || 0) : '',
+          '使用數量': (Number.isFinite(useNum) && useNum > 0) ? useNum : '',
+          '完成品': r.category === '包裝領用' ? finishedNum : '',
+          '不良品': r.category === '包裝領用' ? defectNum : '',
+          '進貨者': r.operator || r.receiver || '-'
+        };
+      });
+
+      const summaryRows = Array.from(specSummaryMap.values())
+        .sort((a, b) => a.規格.localeCompare(b.規格, 'zh-Hant', { numeric: true }))
+        .map(item => {
+          const totalOut = item.總完成品數 + item.總不良品數;
+          return {
+            ...item,
+            良率: totalOut > 0 ? `${((item.總完成品數 / totalOut) * 100).toFixed(1)}%` : '-'
+          };
+        });
+
+      // 在明細表下方附加各尺寸加總列
+      detailRows.push({});
+      detailRows.push({ '廠商': '【各尺寸完成品與不良品加總】' });
+      summaryRows.forEach(s => {
+        detailRows.push({
+          '廠商': '合計',
+          '規格': s.規格,
+          '進貨件數': s.總進貨件數,
+          '使用數量': s.總使用件數,
+          '完成品': s.總完成品數,
+          '不良品': s.總不良品數,
+          '進貨者': `良率 ${s.良率}`
+        });
+      });
+
+      const wb = XLSX.utils.book_new();
+      const wsDetail = XLSX.utils.json_to_sheet(detailRows);
+      const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+      XLSX.utils.book_append_sheet(wb, wsDetail, '進出貨報表');
+      XLSX.utils.book_append_sheet(wb, wsSummary, '各尺寸加總');
+
+      const today = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `進出貨報表_${today}.xlsx`);
     }
 
     function logoutUser() {
@@ -806,10 +979,15 @@
 
     function applyRolePermissions() {
       const cfg = getRoleMeta();
+      const adminFlag = isAdminUser();
       document.getElementById('currentUsername').textContent = currentUser.username;
       document.getElementById('currentRoleBadge').textContent = cfg.label;
       document.getElementById('currentRoleDesc').textContent = cfg.desc;
-      document.getElementById('uploadCloudBtn').disabled = (currentUser.role !== 'admin');
+      document.getElementById('uploadCloudBtn').disabled = !adminFlag;
+      document.getElementById('uploadCloudBtn').style.display = adminFlag ? '' : 'none';
+      document.getElementById('exportJsonBtn').style.display = adminFlag ? '' : 'none';
+      document.getElementById('importJsonBtn').style.display = adminFlag ? '' : 'none';
+      document.getElementById('exportExcelBtn').style.display = adminFlag ? '' : 'none';
       document.getElementById('section-purchase').classList.toggle('locked-card', !cfg.canPurchaseVendor);
       document.getElementById('section-vendor-master').classList.toggle('locked-card', !cfg.canPurchaseVendor);
       document.getElementById('section-packing').classList.toggle('locked-card', !cfg.canPacking);
@@ -1018,7 +1196,8 @@
         const rec = {
           id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           category: '進貨', date, vendor: supplier, product, spec, code,
-          purchaseQty: qty, useQty: '-', remainingAfterUse: '', finishedQty: '-', defectQty: '-'
+          purchaseQty: qty, useQty: '-', remainingAfterUse: '', finishedQty: '-', defectQty: '-',
+          operator: currentUser ? currentUser.username : '-'
         };
         const res = await apiPost({ action: 'addRecord', record: rec });
         if (!res.ok) { alert(res.error || '儲存進貨紀錄失敗'); return; }
@@ -1067,7 +1246,8 @@
         const rec = {
           id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           category: '包裝領用', date, vendor, product, spec, code,
-          purchaseQty: '-', useQty, remainingAfterUse: newRemaining, finishedQty, defectQty
+          purchaseQty: '-', useQty, remainingAfterUse: newRemaining, finishedQty, defectQty,
+          operator: currentUser ? currentUser.username : '-'
         };
         const res = await apiPost({ action: 'addRecord', record: rec });
         if (!res.ok) { alert(res.error || '儲存包裝領用失敗'); return; }
@@ -1141,7 +1321,6 @@
         const bal = getBatchBalance(sample.date, sample.vendor, sample.code);
         const isCompleted = bal.found && bal.remainingQty <= 0;
 
-        // 群組內排序：進貨(1) -> 包裝領用(2)，同類型依日期與建立順序排列
         items.sort((a, b) => {
           const typeOrderA = a.category === '進貨' ? 1 : 2;
           const typeOrderB = b.category === '進貨' ? 1 : 2;
@@ -1154,7 +1333,6 @@
           return String(a.id || '').localeCompare(String(b.id || ''));
         });
 
-        // 群組代表日期取該組最新日期（用於群組間排序）
         const latestDate = items.reduce((max, item) => {
           const d = formatDateYMD(item.date);
           return d > max ? d : max;
@@ -1163,7 +1341,6 @@
         return { key, items, isCompleted, latestDate };
       });
 
-      // 群組間排序：已出貨完畢優先 -> 最新日期由新到舊 -> 群組鍵值
       groups.sort((a, b) => {
         if (a.isCompleted !== b.isCompleted) return a.isCompleted ? -1 : 1;
         if (a.latestDate !== b.latestDate) return b.latestDate.localeCompare(a.latestDate);
@@ -1194,12 +1371,13 @@
       const filtered = cloudRecords.filter(r => {
         const matchCat = filterCategory === 'all' || r.category === filterCategory;
         const formattedDate = formatDateYMD(r.date);
-        const text = `${r.category} ${formattedDate} ${r.date} ${r.vendor} ${r.product} ${r.spec} ${r.code || ''}`.toLowerCase();
+        const operatorText = r.operator || r.receiver || '';
+        const text = `${r.category} ${formattedDate} ${r.date} ${r.vendor} ${r.product} ${r.spec} ${r.code || ''} ${operatorText}`.toLowerCase();
         return matchCat && (!keyword || text.includes(keyword));
       });
 
       if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="11" class="empty-row">尚無紀錄，請先於上方「進貨區」或「包裝領用區」儲存資料</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="12" class="empty-row">尚無紀錄，請先於上方「進貨區」或「包裝領用區」儲存資料</td></tr>';
         return;
       }
 
@@ -1230,6 +1408,7 @@
         const useDisplay = r.useQty !== undefined && r.useQty !== '' ? r.useQty : '-';
         const computedDefect = calculateDefectQty(useDisplay, r.spec, r.finishedQty);
         const defectDisplay = computedDefect !== '-' ? `<span class="defect-val">${computedDefect}</span>` : '-';
+        const operatorDisplay = r.operator || r.receiver || '-';
 
         const tr = document.createElement('tr');
         if (isSoldOut) tr.classList.add('sold-out-row');
@@ -1246,6 +1425,7 @@
           <td>${useDisplay}</td>
           <td>${r.finishedQty}</td>
           <td>${defectDisplay}</td>
+          <td>${operatorDisplay}</td>
           <td>${isSoldOut ? `<span class="sold-out-tag">${statusText}</span>` : statusText}</td>
           <td class="action-cell"></td>
         `;
